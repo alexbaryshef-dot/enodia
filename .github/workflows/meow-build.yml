@@ -1,0 +1,140 @@
+name: Build minimal meow for Enodia
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/meow-build.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meow-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MEOW_TAG: v0.32.0
+  MEOW_COMMIT: 1409ded27b5c4c61ef68e96b4387102c9fc995d8
+  RUSTUP_TOOLCHAIN: "1.100.1"
+  TARGET: aarch64-unknown-linux-musl
+
+jobs:
+  build:
+    name: meow aarch64 musl (minimal)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout pinned meow-rs into a subdirectory
+        uses: actions/checkout@v4
+        with:
+          repository: meow-rs/meow-rs
+          ref: ${{ env.MEOW_COMMIT }}
+          path: meow-src
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Install pinned Rust toolchain and target
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          rustup target add --toolchain "$RUSTUP_TOOLCHAIN" "$TARGET"
+
+      - name: Cache Cargo build products
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "meow-src -> target"
+          key: meow-${{ env.MEOW_TAG }}-minimal-aarch64-musl
+          cache-on-failure: true
+
+      - name: Install Zig
+        uses: mlugg/setup-zig@v1
+        with:
+          version: 0.13.0
+
+      - name: Install pinned cargo-zigbuild
+        shell: bash
+        run: cargo install --locked cargo-zigbuild --version 0.23.2
+
+      - name: Build minimal static meow
+        working-directory: meow-src
+        shell: bash
+        env:
+          # Release profile requested for Enodia: opt-level=s, LTO, strip, panic=abort.
+          # The upstream workspace defaults to opt-level=z; explicit Cargo env
+          # overrides keep the same settings while producing this fork's binary.
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: s
+          CARGO_PROFILE_RELEASE_LTO: "true"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "1"
+          CARGO_PROFILE_RELEASE_PANIC: abort
+          CARGO_PROFILE_RELEASE_STRIP: symbols
+        run: |
+          set -euo pipefail
+          # Only what Enodia's SOCKS5 carrier needs:
+          #   vless                 VLESS + REALITY + XHTTP/WS/gRPC/H2/HTTPUpgrade
+          #   vless-vision          XTLS Vision
+          #   vless-encryption      mlkem768x25519plus (current Xray/3x-ui nodes)
+          #   hysteria2             Hysteria2 for the later hysteria stage
+          #   listener-socks5       local SOCKS5 listener only (no TUN/TProxy code)
+          cargo zigbuild --release --locked --target "$TARGET" --bin meow \
+            --no-default-features \
+            --features "vless,vless-vision,vless-encryption,hysteria2,listener-socks5"
+
+      - name: Inspect binary, linkage, size and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="meow-src/target/${TARGET}/release/meow"
+          test -s "$bin"
+          {
+            echo "meow-tag: ${MEOW_TAG}"
+            echo "meow-commit: ${MEOW_COMMIT}"
+            echo "target: ${TARGET}"
+            echo "features: vless,vless-vision,vless-encryption,hysteria2,listener-socks5"
+            echo "profile: opt-level=s, lto=true, codegen-units=1, strip=symbols, panic=abort"
+            echo "built-utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "bytes: $(stat -c '%s' "$bin")"
+            echo "sha256: $(sha256sum "$bin" | awk '{print $1}')"
+            echo "--- file ---"
+            file "$bin"
+            echo "--- ELF header ---"
+            readelf -h "$bin" | grep -E 'Class:|Machine:|Type:'
+            echo "--- dynamic section ---"
+            if readelf -d "$bin" 2>/dev/null | grep -q NEEDED; then
+              echo 'ERROR: binary has shared-library dependencies'; exit 1
+            fi
+            if readelf -l "$bin" | grep -q 'INTERP'; then
+              echo 'ERROR: binary requests a dynamic loader'; exit 1
+            fi
+            echo 'static: no INTERP and no DT_NEEDED'
+          } | tee BUILD-INFO.txt
+          cp "$bin" meow-aarch64-unknown-linux-musl
+          sha256sum meow-aarch64-unknown-linux-musl > meow-aarch64-unknown-linux-musl.sha256
+          {
+            echo '### meow minimal aarch64 musl'
+            echo '```'
+            cat BUILD-INFO.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke-test the foreign binary under QEMU
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user
+          qemu-aarch64 ./meow-aarch64-unknown-linux-musl -v | tee qemu-version.txt
+          test -s qemu-version.txt
+
+      - name: Upload meow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: meow-${{ env.MEOW_TAG }}-aarch64-unknown-linux-musl-minimal
+          path: |
+            meow-aarch64-unknown-linux-musl
+            meow-aarch64-unknown-linux-musl.sha256
+            BUILD-INFO.txt
+            qemu-version.txt
+          if-no-files-found: error
+          retention-days: 14
