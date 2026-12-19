@@ -30,9 +30,42 @@
 
 ## Ограничение
 
-Это **ручной тест**, а не интеграция переключателя hy2: `transport.sh` для
-`hy2` по-прежнему выбирает `transport-hy2.sh`, которому нужен бинарь
-`hysteria` (не установлен). Чтобы Hysteria-профили Furk выбирались в панели
-через meow, нужен отдельный `hy2`-конвертер и плагин/ветка `transport.sh`
-для hy2. В текущую ветку это ещё не добавлено.
+Изначально это был ручной тест: `transport.sh` для `hy2` выбирал
+`transport-hy2.sh`, которому нужен бинарь `hysteria`. Интеграция добавлена
+ниже.
 
+## Интеграция Hysteria2 через meow в панель (20.12)
+
+Коммит `9556350`:
+
+- `meow-convert.sh` получил режим `hy2 <native.yaml> <out.yaml> [port]`:
+  читает native Hysteria2 (`server: host:port`, `auth`, `tls.sni/insecure`),
+  пишет Clash YAML `type: hysteria2` с тем же listener-контрактом
+  (`socks-port`, `max-connections: 1024`, `tcp-idle-timeout: 300`,
+  `MATCH,proxy`). Неизвестные ключи профиля отвергаются.
+- `transport-hy2.sh` выбирает движок **meow**, если установлен meow
+  (`.hy2-engine` может закрепить `hysteria`); `spawn_hysteria` для meow
+  конвертирует `hysteria.yaml`, проверяет `meow -t` и запускает meow на
+  том же 127.0.0.1:10808 с тем же hev/xtun/table 1000. Для `HY2_ENGINE=meow`
+  слоты явно отказывают (слот-слой hy2 ещё не переведён).
+- `transport.sh` получил `hy2_engine()`; `transport_installed hy2` теперь
+  проверяет meow при движке meow. `web/cgi-bin/data` и `web/cgi-bin/list`
+  сообщают hy2 установленным при наличии meow; `status.sh` показывает
+  форму бинаря meow.
+
+Проверено на RD15 после деплоя:
+
+- `transport.sh ready hy2` → 0; `transport.sh list` → `xray hy2`;
+- выбран профиль 🇵🇱 Польша Hysteria (`sub-furk-Hysteria-9c0b800d`):
+  `hysteria.yaml`/`.hy2-active` заполнены, `transport.sh switch hy2 --home`
+  вернул 0;
+- `/tmp/enodia-meow-hy2.yaml` содержит `type: hysteria2`,
+  `socks-port: 10808`, `max-connections: 1024`, `tcp-idle-timeout: 300`;
+  процесс `/data/usr/app/enodia-bin/meow -d /tmp/enodia-meow-hy2-home -f …`;
+- egress через 127.0.0.1:10808 → **80.47.19.66** (Furk/Польша Hysteria),
+  `transport.sh health hy2` → 0; nslookup через xtun-маршрут отвечает;
+- транспорт переключён на hy2 (`.transport=hy2`).
+
+Таким образом, Hysteria2-серверы Furk теперь выбираются в панели и
+обслуживаются meow без бинаря `hysteria`. Слоты hy2 через meow и
+полный набор сценариев этапа 6 (failover/смена/сутки) для hy2 не проверялись.
