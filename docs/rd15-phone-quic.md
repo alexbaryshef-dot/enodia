@@ -46,3 +46,35 @@ sh /data/usr/app/enodia/apply-bypass.sh port-del 192.168.31.13 udp 443
 
 Изменение хранится в состоянии Enodia и переживает перезагрузку.
 
+## Глобальное значение по умолчанию (20.12)
+
+После подтверждения владельца, что на телефоне YouTube «летает», правило
+для одного IP заменено общим правилом для всех устройств:
+
+```sh
+sh /data/usr/app/enodia/apply-bypass.sh port-del 192.168.31.13 udp 443
+sh /data/usr/app/enodia/apply-bypass.sh port-add any udp 443 block
+```
+
+В состоянии Enodia теперь одна строка:
+
+```text
+any	udp	443	block
+```
+
+В таблице mangle:
+
+```text
+-A VPN_PORTS -p udp -m udp --dport 443 -j DROP
+```
+
+Это стандартное персистентное правило Enodia (не изменение `mark-core.sh` и
+не глобальная маркировка); оно применяется ко всем LAN-клиентам и
+переживает перезагрузку. Откат:
+
+```sh
+sh /data/usr/app/enodia/apply-bypass.sh port-del any udp 443
+```
+
+После перестройки conntrack meow кратковременно перезапустился; затем
+`transport.sh health xray` → 0, egress через SOCKS снова работает.
