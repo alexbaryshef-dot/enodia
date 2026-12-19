@@ -1,0 +1,156 @@
+name: Meow hev/xtun lab (namespaced Xray, QEMU aarch64 meow)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/meow-hev-lab.yml
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  hev:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Fetch QEMU, hev and Xray binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/meow-lab/bin
+          gh run download 50506808679 --repo alexbaryshef-dot/enodia \
+            --name meow-v0.32.0-aarch64-unknown-linux-musl-minimal --dir /tmp/meow-lab/meow-bin
+          chmod +x /tmp/meow-lab/meow-bin/meow-aarch64-unknown-linux-musl
+          curl -fsSL -o /tmp/meow-lab/hev \
+            https://github.com/heiher/hev-socks5-tunnel/releases/download/2.21.0/hev-socks5-tunnel-linux-x86_64
+          chmod +x /tmp/meow-lab/hev
+          curl -fsSL -o /tmp/meow-lab/xray.zip \
+            https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip
+          unzip -q /tmp/meow-lab/xray.zip -d /tmp/meow-lab/xray
+          chmod +x /tmp/meow-lab/xray/xray
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Install tools and build jsonfilter
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user curl unzip python3 iproute2 iptables build-essential cmake pkg-config libjson-c-dev
+          git clone --depth 1 https://github.com/openwrt/libubox.git /tmp/libubox
+          cmake -S /tmp/libubox -B /tmp/libubox/build -DBUILD_LUA=OFF -DBUILD_EXAMPLES=OFF -DCMAKE_INSTALL_PREFIX=/usr/local
+          cmake --build /tmp/libubox/build -j2
+          sudo cmake --install /tmp/libubox/build
+          sudo ldconfig
+          git clone --depth 1 https://github.com/openwrt/jsonpath.git /tmp/jsonpath
+          cd /tmp/jsonpath
+          cmake . -DCMAKE_PREFIX_PATH=/usr/local
+          make -j2
+          sudo install -m755 /tmp/jsonpath/jsonpath /usr/local/bin/jsonfilter
+
+      - name: Run meow + hev + namespaced Xray (TCP and UDP through xtun)
+        shell: bash
+        run: |
+          set -euo pipefail
+          W=/tmp/meow-lab
+          S=http://192.0.2.2:18080/
+          sudo sysctl -w net.ipv4.conf.all.rp_filter=0 net.ipv4.conf.default.rp_filter=0 >/dev/null || true
+          sudo ip netns add meow-srv
+          sudo ip link add veth-h type veth peer name veth-n
+          sudo ip link set veth-n netns meow-srv
+          sudo ip addr add 192.0.2.1/24 dev veth-h
+          sudo ip link set veth-h up
+          sudo ip netns exec meow-srv ip link set lo up
+          sudo ip netns exec meow-srv ip addr add 192.0.2.2/24 dev veth-n
+          sudo ip netns exec meow-srv ip link set veth-n up
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout $W/key.pem -out $W/cert.pem -subj '/CN=localhost' >/dev/null 2>&1
+          chmod 644 $W/cert.pem $W/key.pem
+          cat > $W/server.json <<'JSON'
+          {
+            "log": {"loglevel": "warning"},
+            "inbounds": [{
+              "listen": "192.0.2.2", "port": 1443, "protocol": "vless",
+              "settings": {"clients": [{"id": "11111111-1111-4111-8111-111111111111", "flow": "xtls-rprx-vision"}], "decryption": "none"},
+              "streamSettings": {"network": "tcp", "security": "tls", "tlsSettings": {"certificates": [{"certificateFile": "/tmp/meow-lab/cert.pem", "keyFile": "/tmp/meow-lab/key.pem"}]}}
+            }],
+            "outbounds": [{"protocol": "freedom", "tag": "direct", "settings": {"finalRules": [{"action": "allow", "ip": ["192.0.2.0/24"]}]}}]
+          }
+          JSON
+          cat > $W/client.json <<'JSON'
+          {"outbounds":[{"tag":"proxy","protocol":"vless","settings":{"vnext":[{"address":"192.0.2.2","port":1443,"users":[{"id":"11111111-1111-4111-8111-111111111111","encryption":"none","flow":"xtls-rprx-vision"}]}]},"streamSettings":{"network":"tcp","security":"tls","tlsSettings":{"serverName":"localhost","fingerprint":"chrome","allowInsecure":true}}}]}
+          JSON
+          sh meow-convert.sh xray $W/client.json $W/meow.yaml 10808
+          mkdir -p $W/www $W/home
+          printf 'hev-tcp-ok\n' > $W/www/index.html
+          sudo ip netns exec meow-srv $W/xray/xray run -config $W/server.json >$W/xray.out 2>&1 &
+          echo $! > $W/xray.pid
+          sudo ip netns exec meow-srv python3 -m http.server 18080 --bind 192.0.2.2 --directory $W/www >$W/http.log 2>&1 &
+          echo $! > $W/http.pid
+          cat > $W/udpecho.py <<'PY'
+          import socket
+          s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.bind(('192.0.2.2',19999))
+          while True:
+              d,a=s.recvfrom(65535); s.sendto(d,a)
+          PY
+          sudo ip netns exec meow-srv python3 $W/udpecho.py >$W/udp.log 2>&1 &
+          echo $! > $W/udp.pid
+          qemu-aarch64 $W/meow-bin/meow-aarch64-unknown-linux-musl -d $W/home -f $W/meow.yaml >$W/meow.log 2>&1 &
+          echo $! > $W/meow.pid
+          cp hev.yaml $W/hev.yaml
+          sed -i "s#/tmp/enodia-hev.log#$W/hev.log#" $W/hev.yaml
+          sudo $W/hev $W/hev.yaml >$W/hev.out 2>&1 &
+          echo $! > $W/hev.pid
+          cleanup() {
+            rc=$?
+            set +e
+            sudo iptables -t mangle -D OUTPUT -d 192.0.2.2 -p udp --dport 19999 -j MARK --set-mark 0x99 2>/dev/null
+            sudo iptables -t mangle -D OUTPUT -d 192.0.2.2 -p tcp --dport 18080 -j MARK --set-mark 0x99 2>/dev/null
+            sudo ip rule del pref 98 fwmark 0x99 lookup 1099 2>/dev/null
+            sudo ip route flush table 1099 2>/dev/null
+            for f in meow http udp; do [ -f $W/$f.pid ] && kill "$(cat $W/$f.pid)" 2>/dev/null; done
+            sudo kill "$(cat $W/hev.pid 2>/dev/null)" "$(cat $W/xray.pid 2>/dev/null)" 2>/dev/null
+            sudo ip netns del meow-srv 2>/dev/null
+            sudo ip link del veth-h 2>/dev/null
+            echo "--- exit $rc: hev.out ---"; tail -n 40 $W/hev.out 2>/dev/null
+            echo "--- xtun counters before cleanup ---"; ip -s link show xtun 2>/dev/null
+            echo "--- meow log ---"; tail -n 40 $W/meow.log 2>/dev/null
+            echo "--- xray log ---"; tail -n 30 $W/xray.out 2>/dev/null
+            exit $rc
+          }
+          trap cleanup EXIT
+          sleep 2
+          curl -fsS --max-time 5 $S | grep -Fq 'hev-tcp-ok'
+          ok=0
+          for i in $(seq 1 30); do if (exec 3<>/dev/tcp/127.0.0.1/10808) 2>/dev/null; then exec 3>&-; exec 3<&-; ok=1; break; fi; sleep 1; done
+          [ $ok = 1 ]
+          for i in $(seq 1 20); do ip link show xtun >/dev/null 2>&1 && break; sleep 1; done
+          ip link show xtun
+          sudo sysctl -w net.ipv4.conf.xtun.rp_filter=0 >/dev/null || true
+          sudo ip route replace default dev xtun table 1099
+          sudo ip rule add pref 98 fwmark 0x99 lookup 1099
+          sudo iptables -t mangle -I OUTPUT 1 -d 192.0.2.2 -p udp --dport 19999 -j MARK --set-mark 0x99
+          sudo iptables -t mangle -I OUTPUT 1 -d 192.0.2.2 -p tcp --dport 18080 -j MARK --set-mark 0x99
+          echo '--- direct SOCKS tcp (control) ---'
+          curl -fsS --max-time 15 --noproxy '' --socks5-hostname 127.0.0.1:10808 $S
+          echo '--- TCP through hev/xtun (marked OUTPUT) ---'
+          curl -fsS --max-time 15 $S | tee $W/hev-tcp.out
+          grep -Fq 'hev-tcp-ok' $W/hev-tcp.out
+          echo '--- UDP through hev/xtun (marked OUTPUT, echo at 192.0.2.2:19999) ---'
+          python3 - <<'PY'
+          import socket
+          s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.settimeout(15)
+          s.sendto(b'hev-udp-ok', ('192.0.2.2',19999))
+          try:
+              d,_=s.recvfrom(65535)
+          except socket.timeout:
+              raise SystemExit('no UDP reply through hev/xtun')
+          assert d==b'hev-udp-ok', d
+          print('hev UDP through xtun OK:', d)
+          PY
+          ip -s link show xtun
