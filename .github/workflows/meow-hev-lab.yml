@@ -104,6 +104,8 @@ jobs:
           echo $! > $W/meow.pid
           cp hev.yaml $W/hev.yaml
           sed -i "s#/tmp/enodia-hev.log#$W/hev.log#" $W/hev.yaml
+          ls -l /dev/net/tun || true
+          file $W/hev
           sudo $W/hev $W/hev.yaml >$W/hev.out 2>&1 &
           echo $! > $W/hev.pid
           cleanup() {
@@ -118,6 +120,8 @@ jobs:
             sudo ip netns del meow-srv 2>/dev/null
             sudo ip link del veth-h 2>/dev/null
             echo "--- exit $rc: hev.out ---"; tail -n 40 $W/hev.out 2>/dev/null
+            echo "--- exit $rc: hev.log ---"; tail -n 80 $W/hev.log 2>/dev/null
+            echo "--- hev pid ---"; cat $W/hev.pid 2>/dev/null; ps -p "$(cat $W/hev.pid 2>/dev/null)" -o pid,stat,comm 2>/dev/null
             echo "--- xtun counters before cleanup ---"; ip -s link show xtun 2>/dev/null
             echo "--- meow log ---"; tail -n 40 $W/meow.log 2>/dev/null
             echo "--- xray log ---"; tail -n 30 $W/xray.out 2>/dev/null
