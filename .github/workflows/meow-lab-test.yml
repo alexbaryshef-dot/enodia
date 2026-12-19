@@ -20,7 +20,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh run download 50505156121 --repo alexbaryshef-dot/enodia \
+          gh run download 50506808679 --repo alexbaryshef-dot/enodia \
             --name meow-v0.32.0-aarch64-unknown-linux-musl-minimal --dir meow-bin
           chmod +x meow-bin/meow-aarch64-unknown-linux-musl
           ls -l meow-bin

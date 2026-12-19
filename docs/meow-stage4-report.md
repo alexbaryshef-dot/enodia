@@ -18,7 +18,7 @@
   Из Xray JSON берутся только `vless` outbounds; профили с несколькими
   outbounds, routing, balancers или observatory отвергаются — их должен
   продолжать исполнять Xray. В YAML нет `tun:`, `tproxy-port`, `redir-port`,
-  `routing-mark`; только listeners socks5 127.0.0.1 и `MATCH,proxy`.
+  `routing-mark`; только top-level `socks-port` на `127.0.0.1` и `MATCH,proxy`.
 - `.github/workflows/meow-static-tests.yml` — POSIX-синтаксис изменённых
   файлов и функциональные проверки `link`/`subscription` на Ubuntu.
 
@@ -67,4 +67,3 @@
   `packet-up`). Это допустимо не для всех серверов — проверять на живом узле.
 - VLESS Vision без `mux` не нёс бы UDP; поэтому бинарь пересобран с
   `mux` (см. `docs/meow-build-report.md`).
-
