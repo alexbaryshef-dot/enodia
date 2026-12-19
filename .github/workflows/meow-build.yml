@@ -127,6 +127,28 @@ jobs:
           qemu-aarch64 ./meow-aarch64-unknown-linux-musl -v | tee qemu-version.txt
           test -s qemu-version.txt
 
+      - name: Pack with UPX and smoke-test the packed image
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/upx.tar.xz \
+            https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-amd64_linux.tar.xz
+          tar -xJf /tmp/upx.tar.xz -C /tmp
+          UPX=$(find /tmp -type f -name upx -perm -u+x | head -n1)
+          test -n "$UPX"
+          "$UPX" --version | head -n2
+          "$UPX" -9 --best --lzma -o meow-aarch64-unknown-linux-musl.upx meow-aarch64-unknown-linux-musl
+          "$UPX" -t meow-aarch64-unknown-linux-musl.upx
+          {
+            echo "upx-version: $("$UPX" --version | head -n1)"
+            echo "raw-bytes: $(stat -c '%s' meow-aarch64-unknown-linux-musl)"
+            echo "upx-bytes: $(stat -c '%s' meow-aarch64-unknown-linux-musl.upx)"
+            echo "upx-sha256: $(sha256sum meow-aarch64-unknown-linux-musl.upx | awk '{print $1}')"
+          } | tee UPX-INFO.txt
+          sha256sum meow-aarch64-unknown-linux-musl.upx > meow-aarch64-unknown-linux-musl.upx.sha256
+          qemu-aarch64 ./meow-aarch64-unknown-linux-musl.upx -v | tee qemu-version-upx.txt
+          test -s qemu-version-upx.txt
+
       - name: Upload meow artifact
         uses: actions/upload-artifact@v4
         with:
@@ -134,7 +156,11 @@ jobs:
           path: |
             meow-aarch64-unknown-linux-musl
             meow-aarch64-unknown-linux-musl.sha256
+            meow-aarch64-unknown-linux-musl.upx
+            meow-aarch64-unknown-linux-musl.upx.sha256
             BUILD-INFO.txt
+            UPX-INFO.txt
             qemu-version.txt
+            qemu-version-upx.txt
           if-no-files-found: error
           retention-days: 14
