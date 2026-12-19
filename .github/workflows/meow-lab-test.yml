@@ -42,9 +42,12 @@ jobs:
           sudo cmake --install /tmp/libubox/build
           sudo ldconfig
           git clone --depth 1 https://github.com/openwrt/jsonpath.git /tmp/jsonpath
-          cmake -S /tmp/jsonpath -B /tmp/jsonpath/build -DCMAKE_PREFIX_PATH=/usr/local
-          cmake --build /tmp/jsonpath/build -j2
-          sudo install -m755 /tmp/jsonpath/build/jsonpath /usr/local/bin/jsonfilter
+          # jsonpath's CMake references contrib/lemon.c relative to the source
+          # tree, so build in-source as the OpenWrt package does.
+          cd /tmp/jsonpath
+          cmake . -DCMAKE_PREFIX_PATH=/usr/local
+          make -j2
+          sudo install -m755 /tmp/jsonpath/jsonpath /usr/local/bin/jsonfilter
           printf '{"foo":"bar"}\n' | jsonfilter -e '@.foo'
 
       - name: Fetch Xray server for a real VLESS Vision + TLS endpoint
