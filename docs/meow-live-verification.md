@@ -61,9 +61,11 @@ DNS-порт 53 у VPS закрыт, взять другой UDP-эхо-приё
 включать meow по умолчанию и не переводить Hysteria2.
 
 Дополнительно полезно проверить UDP ASSOCIATE напрямую (SOCKS5 CMD=3)
-клиентом с ПК/скриптом; для этого же уже есть лабораторный QEMU-тест
-`.github/workflows/meow-lab-test.yml` (реальный Xray VLESS Vision+TLS,
-HTTP-эхо по TCP и UDP-эхо через ASSOCIATE).
+клиентом с ПК/скриптом; лабораторный QEMU-тест
+`.github/workflows/meow-lab-test.yml` уже прошёл успешно: run
+[50507766471](https://github.com/alexbaryshef-dot/enodia/actions/runs/50507766471),
+реальный Xray VLESS Vision+TLS, TCP и UDP-эхо через ASSOCIATE. Подробности
+— в `docs/meow-test-status.md`.
 
 ## 3. Память и скорость
 
@@ -115,9 +117,8 @@ cat /proc/$(cat /tmp/enodia-hev.pid)/status | awk '/VmRSS|VmHWM/{print}'
 - Сборка и QEMU-запуск сырого и UPX-бинаря: `meow -v`.
 - Статические проверки синтаксиса и конвертация ссылки/подписки в
   Clash YAML: workflow `Meow integration static tests`.
-- Лабораторный QEMU-тест против Xray VLESS Vision+TLS (см. workflow
-  `meow-lab-test.yml`): TCP и SOCKS5 UDP ASSOCIATE.
+- Лабораторный QEMU-тест против Xray VLESS Vision+TLS: TCP и SOCKS5 UDP
+  ASSOCIATE прошли (run 50507766471, см. `docs/meow-test-status.md`).
 
 Всё, что требует ядра 4.4, xtun/hev, iptables RD15, watchdog и реального
 VLESS-сервера пользователя, остаётся непроверенным до SSH-сеанса.
-
