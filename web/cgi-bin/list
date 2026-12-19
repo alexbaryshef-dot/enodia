@@ -58,7 +58,18 @@ is_ready() { case "$ready" in *" $1 "*) printf true ;; *) printf false ;; esac; 
 bin_present() {
 	case "$1" in
 		awg)  [ -x "$(bin_path amneziawg-go)" ] && [ -x "$(bin_path awg)" ] ;;
-		xray) [ -x "$(bin_path xray)" ]     && [ -x "$(bin_path hev)" ] ;;
+		xray)
+			# VLESS transport keeps the historical id "xray" but, once the
+			# Meow component is present (and .vless-engine is not pinned to
+			# xray), the binary that actually exists is meow.  Telling the
+			# panel "no binary" here made every server/subscription row look
+			# unusable after Xray was removed.
+			_lbp_ve=$(cat "$DS/.vless-engine" 2>/dev/null | tr -d ' \r\n')
+			if [ "$_lbp_ve" = meow ] || { [ "$_lbp_ve" != xray ] && [ -x "$(bin_path meow)" ]; }; then
+				[ -x "$(bin_path meow)" ] && [ -x "$(bin_path hev)" ]
+			else
+				[ -x "$(bin_path xray)" ] && [ -x "$(bin_path hev)" ]
+			fi ;;
 		hy2)  [ -x "$(bin_path hysteria)" ] && [ -x "$(bin_path hev)" ] ;;
 		trusttunnel)  [ -x "$(bin_path trusttunnel-client)" ] ;;
 		*)    false ;;
