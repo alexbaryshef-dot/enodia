@@ -107,7 +107,7 @@ BGPID=/tmp/enodia-proto-install.pid
 RESERVE_B="$DATA_RESERVE_B"
 
 # Реестр связок. Новый компонент = ОДНО слово в PKGS + по строке в трёх case ниже.
-PKGS="awg xray hy2 trusttunnel byedpi zapret doh quic tls filter"
+PKGS="awg xray meow hy2 trusttunnel byedpi zapret doh quic tls filter"
 
 log() { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*" >> "$LOG"; }
 # СОСТОЯНИЕ ПИШЕМ АТОМАРНО (запись рядом + `mv`): `>` сперва ОБРЕЗАЕТ файл, и читатель, попавший между обрезкой и записью,
@@ -119,18 +119,18 @@ set_state() { echo "$1" > "$STATE.new" && mv -f "$STATE.new" "$STATE"; }
 
 pkg_known()  { case " $PKGS " in *" $1 "*) return 0 ;; esac; return 1; }
 pkg_label()  { case "$1" in
-        awg) echo "AmneziaWG" ;; xray) echo "Xray" ;; hy2) echo "Hysteria2" ;; trusttunnel) echo "TrustTunnel" ;;
+        awg) echo "AmneziaWG" ;; xray) echo "Xray" ;; meow) echo "Meow" ;; hy2) echo "Hysteria2" ;; trusttunnel) echo "TrustTunnel" ;;
         byedpi) echo "ByeDPI" ;; zapret) echo "Zapret" ;;
         doh) echo "Шифрованный DNS" ;; quic) echo "DoQ и DoH3" ;; tls) echo "HTTPS панели" ;; filter) echo "Фильтр по категориям" ;;
     esac; }
 # Свои бинари связки (их и удаляем).
 pkg_own()    { case "$1" in
-        awg) echo "amneziawg-go awg" ;; xray) echo "xray" ;; hy2) echo "hysteria" ;; trusttunnel) echo "trusttunnel-client" ;;
+        awg) echo "amneziawg-go awg" ;; xray) echo "xray" ;; meow) echo "meow" ;; hy2) echo "hysteria" ;; trusttunnel) echo "trusttunnel-client" ;;
         byedpi) echo "byedpi" ;; zapret) echo "nfqws" ;;
         doh) echo "https-dns-proxy dot-proxy dnsq" ;; quic) echo "quic-dns-proxy" ;; tls) echo "panel-tls" ;; filter) echo "dns-filter" ;;
     esac; }
 # ОБЩИЕ бинари: нужны связке, но принадлежат не ей (ref-count при удалении).
-pkg_shared() { case "$1" in xray|hy2) echo "hev stun-probe" ;; byedpi) echo hev ;; awg|trusttunnel) echo stun-probe ;; esac; }
+pkg_shared() { case "$1" in xray|meow|hy2) echo "hev stun-probe" ;; byedpi) echo hev ;; awg|trusttunnel) echo stun-probe ;; esac; }
 # Всё, что должно лежать, чтобы связка РАБОТАЛА (наличие + размер установки).
 pkg_files()  { echo "$(pkg_own "$1") $(pkg_shared "$1")"; }
 
@@ -303,9 +303,10 @@ rst_unit() {   # $1 = pid, $2 = бинарь, $3 = активный трансп
         case "$_run" in
             # The main carrier's daemons only while THAT transport is active: restarting the active transport would not touch an
             # earlier one's leftover.
-            xray|hysteria|trusttunnel|byedpi|hev)
-                case "$3:$_run" in xray:xray|xray:hev|hy2:hysteria|hy2:hev|trusttunnel:trusttunnel|byedpi:byedpi|byedpi:hev) echo main ;; *) echo orphan ;; esac ;;
+            xray|meow|hysteria|trusttunnel|byedpi|hev)
+                case "$3:$_run" in xray:xray|xray:meow|xray:hev|meow:meow|meow:hev|hy2:hysteria|hy2:hev|trusttunnel:trusttunnel|byedpi:byedpi|byedpi:hev) echo main ;; *) echo orphan ;; esac ;;
             xray-s[2-7])     rst_slot_of "${_run##*-s}" xray ;;
+            meow-s[2-7])     rst_slot_of "${_run##*-s}" xray ;;
             trusttunnel-s[2-7]) rst_slot_of "${_run##*-s}" trusttunnel ;;
             hysteria-s[2-7]) rst_slot_of "${_run##*-s}" hy2 ;;
             byedpi-s[2-7])   rst_slot_of "${_run##*-s}" byedpi ;;
@@ -344,10 +345,14 @@ rss_load() {
 # Hysteria2?» then restarted the Xray tunnel, titled «Перезапуск Hysteria2» (review of bins-2026-10, round 2). Main — the active
 # transport (no flag: the implied AmneziaWG); an exit — the transport of that exit; the reserve and home access — AmneziaWG.
 rst_comp() {   # $1 = unit, $2 = активный транспорт → id связки
+    _rsc_meow=0
+    [ "$(cat "$ENODIA_STATE/.vless-engine" 2>/dev/null | tr -d ' \r\n')" = xray ] ||
+        { [ -x "$(bin_path meow)" ] && _rsc_meow=1; }
     case "$1" in
-        main)              echo "${2:-awg}" ;;
+        main)              if [ "${2:-}" = xray ] && [ "$_rsc_meow" = 1 ]; then echo meow; else echo "${2:-awg}"; fi ;;
         warm-awg|server)   echo awg ;;
-        slot[2-7])         sh "$ENODIA_DIR/slots.sh" show "${1#slot}" 2>/dev/null | cut -f3 ;;
+        slot[2-7])         _rsc_tr=$(sh "$ENODIA_DIR/slots.sh" show "${1#slot}" 2>/dev/null | cut -f3)
+                           if [ "$_rsc_tr" = xray ] && [ "$_rsc_meow" = 1 ]; then echo meow; else echo "$_rsc_tr"; fi ;;
         *)                 echo "$1" ;;
     esac
 }
@@ -1632,7 +1637,7 @@ cmd_plan() {
 # или xtun. Ровно за этим `_kill_alt_daemon` стоит в purge-alt установщика; панельный путь
 # остался без него, хотя теперь именно он — единственный экран установки.
 pkg_pids() { case "$1" in
-        xray) echo /tmp/enodia-xray.pid ;; hy2) echo /tmp/enodia-hysteria.pid ;; trusttunnel) echo "$RST_PIDDIR/enodia-trusttunnel.pid" ;; byedpi) echo /tmp/enodia-byedpi.pid ;;
+        xray) echo /tmp/enodia-xray.pid ;; meow) echo /tmp/enodia-meow.pid ;; hy2) echo /tmp/enodia-hysteria.pid ;; trusttunnel) echo "$RST_PIDDIR/enodia-trusttunnel.pid" ;; byedpi) echo /tmp/enodia-byedpi.pid ;;
         doh) echo /tmp/enodia-doh.pid ;; tls) echo /tmp/enodia-panel-tls.pid ;; filter) echo /tmp/enodia-dns-filter.pid ;;
     esac; }
 kill_by_pidfile() { [ -f "$1" ] || return 0; start-stop-daemon -K -p "$1" >/dev/null 2>&1; rm -f "$1"; return 0; }

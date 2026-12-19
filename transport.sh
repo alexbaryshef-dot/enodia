@@ -75,6 +75,32 @@ command -v switch_holder_mark >/dev/null 2>&1 || switch_holder_mark() { ENODIA_S
 command -v bin_path >/dev/null 2>&1 || bin_path() { printf '%s' "$ENODIA_BIN/$1"; }
 command -v bin_check_exec >/dev/null 2>&1 || bin_check_exec() { [ -x "$2" ]; }
 
+# Какой движок несёт транспорт xray.  Meow — отдельный бинарь-компонент:
+# после его установки VLESS-профили исполняет meow-rs, а при отсутствии meow
+# остаётся прежний Xray.  Явный .vless-engine=xray оставляет старый движок
+# для отладки/полных Xray-профилей; xray нужен также для тестов серверов.
+vless_engine() {
+    _vle=$(cat "$ENODIA_STATE/.vless-engine" 2>/dev/null | tr -d ' \r\n')
+    case "$_vle" in
+        xray|meow) printf '%s\n' "$_vle" ;;
+        *) if [ -x "$(bin_path meow)" ]; then printf 'meow\n'; else printf 'xray\n'; fi ;;
+    esac
+}
+
+# Ручной выбор движка VLESS (для отладки/полных Xray-профилей).  Смена
+# записывается в .vless-engine и применяется следующим restart/switch.
+cmd_engine() {
+    case "${1:-get}" in
+        get) vless_engine ;;
+        set) case "${2:-}" in
+                 xray|meow) printf '%s\n' "$2" > "$ENODIA_STATE/.vless-engine" ;;
+                 auto) rm -f "$ENODIA_STATE/.vless-engine" ;;
+                 *) echo "usage: $0 engine get|set xray|meow|auto" >&2; return 2 ;;
+             esac ;;
+        *) echo "usage: $0 engine get|set xray|meow|auto" >&2; return 2 ;;
+    esac
+}
+
 # Реестр: порядок приоритета и cross-перебора. Порядок = приоритет cross («awg» как
 # надёжная база первой). xray и hy2 на флеше взаимоисключающи (см. transport_ready). byedpi
 # (локальный DPI-десинк без VPS) — ПОСЛЕДНИЙ в cross: дешёвый fallback, но покрытие частичное
@@ -120,7 +146,7 @@ cmd_marking() {
 plugin_for() {
     case "$1" in
         awg)    echo "$ENODIA_DIR/transport-awg.sh" ;;
-        xray)   echo "$ENODIA_DIR/xray-transport.sh" ;;
+        xray)   if [ "$(vless_engine)" = meow ]; then echo "$ENODIA_DIR/transport-meow.sh"; else echo "$ENODIA_DIR/xray-transport.sh"; fi ;;
         hy2)    echo "$ENODIA_DIR/transport-hy2.sh" ;;
         trusttunnel)    echo "$ENODIA_DIR/transport-trusttunnel.sh" ;;
         byedpi) echo "$ENODIA_DIR/transport-byedpi.sh" ;;
@@ -202,7 +228,7 @@ transport_installed() {
         awg)    [ -x "${BIN_RESIDENT:-$ENODIA_BIN}/amneziawg-go" ] && [ -x "${BIN_RESIDENT:-$ENODIA_BIN}/awg" ] ;;
         # Бинарь ищем через bin_path — «его нет» и «он на выдернутой флешке» тут ОДИН И ТОТ ЖЕ
         # ответ, и это правильно: и там, и там подниматься нечем.
-        xray)   [ -x "$(bin_path xray)" ] ;;
+        xray)   if [ "$(vless_engine)" = meow ]; then [ -x "$(bin_path meow)" ]; else [ -x "$(bin_path xray)" ]; fi ;;
         hy2)    [ -x "$(bin_path hysteria)" ] ;;
         trusttunnel)    [ -x "$(bin_path trusttunnel-client)" ] ;;
         # byedpi несёт трафик через общий hev (tun2socks-слой) — без него он не транспорт.
@@ -287,7 +313,7 @@ cmd_require_config() {
             [ -s "$ENODIA_STATE/trusttunnel-configs/$_ttn.toml" ]; return $? ;;
         *) return 0 ;;
     esac
-    if [ "$_rct:${2:-}" = xray:choose ] && (
+    if [ "$_rct:${2:-}" = xray:choose ] && [ "$(vless_engine)" != meow ] && (
         [ -f "$ENODIA_DIR/xray-profile-lib.sh" ] && . "$ENODIA_DIR/xray-profile-lib.sh" &&
             command -v xp_file_unsupported_transport >/dev/null 2>&1 &&
             xp_file_unsupported_transport "$ENODIA_STATE/xray.json" && xp_h2_reason
@@ -351,7 +377,7 @@ cmd_list() { for t in $SELECTABLE; do transport_ready "$t" && echo "$t"; done; r
 # идентификатор там, где вопрос перед ним звал протокол «AmneziaWG» (ревью, круг 1). Неизвестное — как есть.
 cmd_label() {
     case "$1" in
-        awg) echo AmneziaWG ;; xray) echo Xray ;; hy2) echo Hysteria2 ;; trusttunnel) echo TrustTunnel ;; byedpi) echo ByeDPI ;; zapret) echo Zapret ;;
+        awg) echo AmneziaWG ;; xray) if [ "$(vless_engine)" = meow ]; then echo Meow; else echo Xray; fi ;; hy2) echo Hysteria2 ;; trusttunnel) echo TrustTunnel ;; byedpi) echo ByeDPI ;; zapret) echo Zapret ;;
         *) echo "$1" ;;
     esac
 }
@@ -369,7 +395,7 @@ mem_main_pid() (
 
 mem_carrier_pid() {
     case "$1" in
-        xray) mem_main_pid xray '/(xray\.json|enodia-xray-redir-1\.json|enodia-xray-redir\.d/1\.json)$' ;;
+        xray) if [ "$(vless_engine)" = meow ]; then mem_main_pid meow '/enodia-meow\.yaml$'; else mem_main_pid xray '/(xray\.json|enodia-xray-redir-1\.json|enodia-xray-redir\.d/1\.json)$'; fi ;;
         hy2) mem_main_pid hysteria '/hysteria\.yaml$' ;;
         byedpi) mem_main_pid byedpi '^10808$' ;;
     esac
@@ -455,7 +481,8 @@ slot_ready() {
     p=$(plugin_for "$1"); [ -n "$p" ] && [ -f "$p" ] || return 1
     case "$1" in
         awg)    [ -x "$ENODIA_BIN/amneziawg-go" ] && [ -x "$ENODIA_BIN/awg" ] && ls "$ENODIA_STATE"/configs/*.conf     >/dev/null 2>&1 ;;
-        xray)   [ -x "$(bin_path xray)" ]     && [ -x "$(bin_path hev)" ] && ls "$ENODIA_STATE"/xray-configs/*.json >/dev/null 2>&1 ;;
+        xray)   if [ "$(vless_engine)" = meow ]; then [ -x "$(bin_path meow)" ]; else [ -x "$(bin_path xray)" ]; fi &&
+                    [ -x "$(bin_path hev)" ] && ls "$ENODIA_STATE"/xray-configs/*.json >/dev/null 2>&1 ;;
         hy2)    [ -x "$(bin_path hysteria)" ] && [ -x "$(bin_path hev)" ] && ls "$ENODIA_STATE"/hy2-configs/*.yaml  >/dev/null 2>&1 ;;
         trusttunnel)    [ -x "$(bin_path trusttunnel-client)" ] && ls "$ENODIA_STATE"/trusttunnel-configs/*.toml  >/dev/null 2>&1 ;;
         byedpi) transport_installed byedpi && bin_check_exec byedpi "$(bin_path byedpi)" ;;
@@ -1389,6 +1416,7 @@ case "$1" in
     zapret-back) cmd_next "" ;;
     mem-check) mem_warning "$2" "$3" || printf '{"verdict":"ok"}\n' ;;
     installed) cmd_installed "$2" ;;
+    engine)   shift; cmd_engine "$@" ;;
     next)     cmd_next "$2" ;;
     up)       cmd_up "$2" ;;
     down)     cmd_down "$2" ;;

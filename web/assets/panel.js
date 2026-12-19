@@ -830,6 +830,13 @@
     // Установленные (бинари на месте) — отдельный от ready список: по разнице пикер называет
     // причину «стоит, а включить нельзя». Старый CGI поля не знает ⇒ пусто ⇒ как раньше.
     cur.installed = d.installed || [];
+    // The VLESS transport id stays xray, but its engine label is Meow while the
+    // meow component backs it (status CGI reports proto_label "Meow").
+    if (typeof TNAMES !== 'undefined') {
+      var _meowEngine = !!(d.proto_label && String(d.proto_label).indexOf('Meow') === 0);
+      names.xray = _meowEngine ? 'Meow' : 'Xray';
+      TNAMES.xray = _meowEngine ? 'Meow' : 'Xray';
+    }
     // ТРАНСПОРТ ВООБЩЕ НЕ ВЫБРАН — первое состояние роутера после установки «только панель»:
     // панель есть, правил в ядре нет, трафик идёт как у стока. Это НЕ авария и не «VPN не
     // активен» (то — про несущую, которую заводили и она упала), а следующий шаг, и говорить

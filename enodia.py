@@ -330,6 +330,7 @@ BIN_NAMES = (
     "awg.user",
     "xray.user",
     "xray.sqfs.user",
+    "meow.user",
     "hev.user",
     "hysteria.user",
     "hysteria.sqfs.user",
@@ -1522,7 +1523,7 @@ class App:
     # установленный альт от `purge-alt`, а «обновить скрипты» слало awg.conf на xray-only-роутер.
     # Тот же класс, что находки про `-x "$ENODIA_DIR/byedpi"` в slots.sh и proto-install.sh.
     # Нет store-lib.sh (доисторическая установка) — шим падает на прежний путь, поведение прежнее.
-    BIN_PROBE = ("amneziawg-go", "awg", "xray", "hysteria", "byedpi", "nfqws", "hev")
+    BIN_PROBE = ("amneziawg-go", "awg", "xray", "meow", "hysteria", "byedpi", "nfqws", "hev")
 
     def installed_bins(self, names=None):
         names = names or self.BIN_PROBE
@@ -3349,7 +3350,7 @@ for m in "${_ourmp:-/data}" ${_destmp:+"$_destmp"} /tmp; do _dfl "$m" | awk '{t=
     # роутер, какая у него эпоха, тут нечем — это и есть ветка «роутер не ответил».
     ROUTER_LOGS = ("enodia-startup", "enodia-watchdog", "enodia-switch-vpn-setup",
                    "enodia-iplist-update", "enodia-notify", "enodia-notify-event",
-                   "enodia-byedpi", "enodia-hev", "enodia-hysteria", "enodia-zapret-nfqws",
+                   "enodia-byedpi", "enodia-hev", "enodia-meow", "enodia-hysteria", "enodia-zapret-nfqws",
                    "enodia-doh", "enodia-support", "enodia-subs-update", "enodia-panel-tls", "enodia-dns-filter",
                    "xray", "xray-access",
                    "switch-vpn-setup", "iplist-update", "notify", "notify-event",

@@ -169,7 +169,7 @@ SET_PREFIXES="enodia_ iplist_ grp_ geo_ zapret_ blocklist_ xiaomi_"
 # переживший демон будет уже нечем.
 DAEMON_DIRS="$ENODIA_DIR $ENODIA_BIN"
 [ "${BIN_DIR:-$ENODIA_BIN}" != "$ENODIA_BIN" ] && DAEMON_DIRS="$DAEMON_DIRS $BIN_DIR"
-DAEMONS="amneziawg-go xray hysteria trusttunnel-client byedpi hev nfqws https-dns-proxy dot-proxy quic-dns-proxy dnsq dns-filter"
+DAEMONS="amneziawg-go xray meow hysteria trusttunnel-client byedpi hev nfqws https-dns-proxy dot-proxy quic-dns-proxy dnsq dns-filter"
 # panel-tls — инфраструктура ПАНЕЛИ, а не VPN. `deactivate` обещает «панель работает», а вход в
 # неё мог идти по HTTPS: убив терминатор, мы рвём сессию человеку ровно в тот момент, когда он
 # нажал кнопку, и вернёт его только cron `web-ui.sh start` (до 5 минут). На `purge` панель и так

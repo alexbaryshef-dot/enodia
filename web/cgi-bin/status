@@ -190,6 +190,11 @@ fi
 t=$(cat "$DS/.transport" 2>/dev/null | tr -d ' \r\n'); [ -n "$t" ] || t=awg
 case "$t" in
 	xray)   label="Xray";      cfg=$(cat "$DS/.xray-active" 2>/dev/null)
+		# Once the meow component is installed, VLESS transport is backed by
+		# meow-rs unless .vless-engine pins the old engine.  The transport id
+		# stays xray: selectors, server store and selection journal use it.
+		_ve=$(cat "$DS/.vless-engine" 2>/dev/null | tr -d ' \r\n')
+		if [ "$_ve" = meow ] || { [ "$_ve" != xray ] && [ -x "$DB/meow" ]; }; then label="Meow"; fi
 		# Протокол активного outbound'а: xray несёт vless/vmess/trojan/ss — помечаем в шапке
 		# (vless=норма → без пометки). Живой конфиг = xray.json, фолбэк — именованный по .xray-active.
 		xpf="$DS/xray.json"; [ -f "$xpf" ] || xpf="$DS/xray-configs/$(echo "$cfg" | tr -d ' \r\n').json"

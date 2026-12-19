@@ -248,7 +248,7 @@ snap_targets() {
 # Логи В ОЗУ. Список ЯВНЫЙ, а не `/tmp/*.log`: рядом лежат СТОКОВЫЕ логи Xiaomi
 # (wifi_analysis.log, ssh_patch.log, *.bootcheck.log) — обрезать чужое мы не вправе.
 RAM_LOGS="enodia-dnsq enodia-restore enodia-startup enodia-bin-purge enodia-store-mode enodia-watchdog enodia-pkg-restart enodia-dns-filter enodia-img
-enodia-byedpi enodia-byedpi-test-run enodia-doh enodia-hev enodia-hysteria
+enodia-byedpi enodia-byedpi-test-run enodia-doh enodia-hev enodia-meow enodia-hysteria
 enodia-iplist-update enodia-notify enodia-notify-event enodia-panel-tls enodia-subs-update
 enodia-support enodia-switch-vpn-setup enodia-transport-awg-setup enodia-xiaomi-bypass
 enodia-zapret-nfqws hytest ussl-dbg xray xray-access
@@ -270,7 +270,7 @@ subs-update support switch-vpn-setup transport-awg-setup xiaomi-bypass zapret-nf
 # порт (`xray-test.10812.log`). Список выше их не знал, то есть логи выходов росли в ОЗУ, и
 # кнопка «очистить логи» их не видела — а именно они пишутся так же бойко, как основные.
 # Имена ПРОИЗВОДНЫЕ, но перечень остаётся явным: маску `/tmp/*.log` брать по-прежнему нельзя.
-RAM_LOGS_SLOT="xray enodia-hev enodia-hysteria enodia-byedpi hev hysteria byedpi"  # демоны с пер-слотовым инстансом (+ имена до префикса)
+RAM_LOGS_SLOT="xray enodia-hev enodia-meow enodia-hysteria enodia-byedpi hev hysteria byedpi"  # демоны с пер-слотовым инстансом (+ имена до префикса)
 RAM_SLOT_IDS="2 3 4 5 6 7"                     # диапазон номеров выходов (slots.sh)
 RAM_XTEST_PORTS="10812 10813 10814 10815 10816 10817 10818 10819"   # xray-test.sh
 # A carrier daemon's start keeps the previous run's tail beside its log as `<log>.prev` (daemon-lib.sh::daemon_log_fresh) — the

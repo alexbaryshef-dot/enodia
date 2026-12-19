@@ -86,7 +86,9 @@ nf-i18n.sh
 # Без него DoH недоступен, поведение прежнее (шим doh_apply_dns→1 у каждого caller'а).
 doh-lib.sh
 slot-tun-lib.sh
+meow-convert.sh
 xray-transport.sh
+transport-meow.sh
 transport-hy2.sh
 transport-trusttunnel.sh
 trusttunnel-profile.sh

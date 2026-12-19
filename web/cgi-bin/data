@@ -706,6 +706,7 @@ emit_update() {
 	# «нужен бинарь/конфиг» → видимый рассинхрон. [[awg-ready-needs-both-binaries]]
 	ia=false; [ -x "$(bin_path amneziawg-go)" ] && [ -x "$(bin_path awg)" ] && ia=true
 	ix=false; [ -x "$(bin_path xray)" ]        && ix=true
+	im=false; [ -x "$(bin_path meow)" ]        && im=true
 	ih=false; [ -x "$(bin_path hysteria)" ]    && ih=true
 	it=false; sh "$D/transport.sh" installed trusttunnel >/dev/null 2>&1 && it=true
 	ib=false; [ -x "$(bin_path byedpi)" ]      && ib=true
@@ -741,8 +742,8 @@ emit_update() {
 	# Последняя строка лога фоновой установки (для polling) — JSON-эскейп.
 	# Потолок 600: итог отказа с причиной 429 весит ~330 байт (разбор у packages.sh::cmd_op_json).
 	msg=$(printf '%s' "$(tail -n 1 "$DS/.proto-install.log" 2>/dev/null)" | jesc 600)   # printf: перевод строки ушёл бы хвостовым пробелом
-	printf '{"installed":{"awg":%s,"xray":%s,"hy2":%s,"trusttunnel":%s,"byedpi":%s},"zapret_installed":%s,"ready":[%s],"version":"%s","code":%s,"disk_free":%s,"install_state":"%s","install_rst":%s,"install_msg":"%s"}\n' \
-		"$ia" "$ix" "$ih" "$it" "$ib" "$iz" "$rj" "${vn:-?}" "$vc" "${dfree:-0}" "$st" "$irst" "$msg"
+	printf '{"installed":{"awg":%s,"xray":%s,"meow":%s,"hy2":%s,"trusttunnel":%s,"byedpi":%s},"zapret_installed":%s,"ready":[%s],"version":"%s","code":%s,"disk_free":%s,"install_state":"%s","install_rst":%s,"install_msg":"%s"}\n' \
+		"$ia" "$ix" "$im" "$ih" "$it" "$ib" "$iz" "$rj" "${vn:-?}" "$vc" "${dfree:-0}" "$st" "$irst" "$msg"
 }
 
 # --- ByeDPI: текущие десинк-аргументы (.byedpi-args или авто-дефолт) + состояние. -----

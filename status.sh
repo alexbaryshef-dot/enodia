@@ -154,12 +154,21 @@ case "$TRANSPORT" in
 esac
 if [ "$TRANSPORT" = "xray" ]; then
     active_xray=$(cat "$ENODIA_STATE/.xray-active" 2>/dev/null | tr -d '\r')
-    status "Активный протокол:" "Xray (xtun)" "$GREEN"
-    status "Активный xray-конфиг:" "${active_xray:-?}"
-    if [ -f /tmp/enodia-xray.pid ] && kill -0 "$(cat /tmp/enodia-xray.pid 2>/dev/null)" 2>/dev/null; then
-        status "Демон xray:" "жив (pid $(cat /tmp/enodia-xray.pid))" "$GREEN"
+    _st_meow=0
+    _st_ve=$(cat "$ENODIA_STATE/.vless-engine" 2>/dev/null | tr -d ' \r\n')
+    if [ "$_st_ve" = meow ] || { [ "$_st_ve" != xray ] && [ -x "$(bin_path meow)" ]; }; then _st_meow=1; fi
+    if [ "$_st_meow" = 1 ]; then
+        status "Активный протокол:" "Meow (VLESS, xtun)" "$GREEN"
     else
-        status "Демон xray:" "НЕ запущен" "$RED"
+        status "Активный протокол:" "Xray (xtun)" "$GREEN"
+    fi
+    status "Активный xray-конфиг:" "${active_xray:-?}"
+    if [ "$_st_meow" = 1 ]; then _st_pidf=/tmp/enodia-meow.pid; _st_daemon=meow
+    else _st_pidf=/tmp/enodia-xray.pid; _st_daemon=xray; fi
+    if [ -f "$_st_pidf" ] && kill -0 "$(cat "$_st_pidf" 2>/dev/null)" 2>/dev/null; then
+        status "Демон $_st_daemon:" "жив (pid $(cat "$_st_pidf"))" "$GREEN"
+    else
+        status "Демон $_st_daemon:" "НЕ запущен" "$RED"
     fi
     if [ -f /tmp/enodia-hev.pid ] && kill -0 "$(cat /tmp/enodia-hev.pid 2>/dev/null)" 2>/dev/null; then
         status "tun2socks (hev):" "жив (pid $(cat /tmp/enodia-hev.pid))" "$GREEN"
@@ -176,9 +185,9 @@ if [ "$TRANSPORT" = "xray" ]; then
     # это НЕ покажет: он тестирует резерв awg0, а не путь xtun->xray.
     ip_xray=$(probe_ext_ip "--socks5-hostname 127.0.0.1:10808" 8)
     if [ -n "$ip_xray" ]; then
-        status "Выходной IP (xray):" "$ip_xray" "$GREEN"
+        status "Выходной IP ($_st_daemon):" "$ip_xray" "$GREEN"
     else
-        status "Выходной IP (xray):" "недоступен" "$RED"
+        status "Выходной IP ($_st_daemon):" "недоступен" "$RED"
     fi
 elif [ "$TRANSPORT" = "awg" ]; then
     active_awg=$(cat "$ENODIA_STATE/.active" 2>/dev/null | tr -d '\r')
@@ -223,7 +232,7 @@ esac
 # пересказать флаг. Ответ у оркестратора; РОВНО код 1 = «нет» — код 2 значит «старая копия
 # скрипта, верба не знает», и тогда молчим, как раньше.
 _stb=
-case "$TRANSPORT" in xray) _stb=xray ;; hy2) _stb=hysteria ;; trusttunnel) _stb=trusttunnel-client ;; esac
+case "$TRANSPORT" in xray) if [ "${_st_meow:-0}" = 1 ]; then _stb=meow; else _stb=xray; fi ;; hy2) _stb=hysteria ;; trusttunnel) _stb=trusttunnel-client ;; esac
 if [ -n "$_stb" ]; then
     _stf=$(bin_form "$_stb")
     if [ "$_stf" = image ]; then
