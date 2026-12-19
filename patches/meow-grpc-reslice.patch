@@ -1,0 +1,28 @@
+diff --git a/crates/meow-transport/src/grpc.rs b/crates/meow-transport/src/grpc.rs
+index 47669ca..f33059c 100644
+--- a/crates/meow-transport/src/grpc.rs
++++ b/crates/meow-transport/src/grpc.rs
+@@ -515,14 +515,17 @@ impl AsyncWrite for GunStream {
+         // Unlike H2Stream there is no offset to track: the success arm below
+         // always sends the whole stashed frame, so an exact comparison of the
+         // stashed frame's payload against `buf` is correct.
++        // While a frame is stashed, no bytes have been handed to h2 yet: the
++        // only way to leave pending_write set is a Pending poll before
++        // poll_capacity granted anything.  Some relay paths re-slice their
++        // buffer between polls; replacing the stashed frame in that case is
++        // therefore safe (and keeps this AsyncWrite tolerant like a buffered
++        // writer) instead of killing an otherwise healthy gRPC tunnel.
+         if let Some(encoded) = &this.pending_write {
+             if !gun_frame_matches(encoded, buf) {
+-                this.pending_write = None;
+-                return Poll::Ready(Err(io::Error::new(
+-                    io::ErrorKind::InvalidInput,
+-                    "grpc: write buffer changed after Pending; \
+-                     AsyncWrite requires retrying with the same buffer",
+-                )));
++                let encoded = Bytes::from(encode_gun_frame(buf));
++                this.send.reserve_capacity(encoded.len());
++                this.pending_write = Some(encoded);
+             }
+         } else {
+             let encoded = Bytes::from(encode_gun_frame(buf));
