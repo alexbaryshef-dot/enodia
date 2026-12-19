@@ -87,6 +87,16 @@ vless_engine() {
     esac
 }
 
+# Hysteria2 has the same narrow contract: meow now speaks hysteria2 and owns
+# the local SOCKS listener; the transport id and hy2-configs stay untouched.
+hy2_engine() {
+    _h2e=$(cat "$ENODIA_STATE/.hy2-engine" 2>/dev/null | tr -d ' \r\n')
+    case "$_h2e" in
+        meow|hysteria) printf '%s\n' "$_h2e" ;;
+        *) if [ -x "$(bin_path meow)" ]; then printf 'meow\n'; else printf 'hysteria\n'; fi ;;
+    esac
+}
+
 # Ручной выбор движка VLESS (для отладки/полных Xray-профилей).  Смена
 # записывается в .vless-engine и применяется следующим restart/switch.
 cmd_engine() {
@@ -229,7 +239,7 @@ transport_installed() {
         # Бинарь ищем через bin_path — «его нет» и «он на выдернутой флешке» тут ОДИН И ТОТ ЖЕ
         # ответ, и это правильно: и там, и там подниматься нечем.
         xray)   if [ "$(vless_engine)" = meow ]; then [ -x "$(bin_path meow)" ]; else [ -x "$(bin_path xray)" ]; fi ;;
-        hy2)    [ -x "$(bin_path hysteria)" ] ;;
+        hy2)    if [ "$(hy2_engine)" = meow ]; then [ -x "$(bin_path meow)" ]; else [ -x "$(bin_path hysteria)" ]; fi ;;
         trusttunnel)    [ -x "$(bin_path trusttunnel-client)" ] ;;
         # byedpi несёт трафик через общий hev (tun2socks-слой) — без него он не транспорт.
         byedpi) [ -x "$(bin_path byedpi)" ] && [ -x "$(bin_path hev)" ] ;;

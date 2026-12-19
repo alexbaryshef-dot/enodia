@@ -70,7 +70,7 @@ bin_present() {
 			else
 				[ -x "$(bin_path xray)" ] && [ -x "$(bin_path hev)" ]
 			fi ;;
-		hy2)  [ -x "$(bin_path hysteria)" ] && [ -x "$(bin_path hev)" ] ;;
+		hy2)  { [ -x "$(bin_path hysteria)" ] || [ -x "$(bin_path meow)" ]; } && [ -x "$(bin_path hev)" ] ;;
 		trusttunnel)  [ -x "$(bin_path trusttunnel-client)" ] ;;
 		*)    false ;;
 	esac && printf true || printf false

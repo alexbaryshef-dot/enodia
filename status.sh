@@ -232,7 +232,7 @@ esac
 # пересказать флаг. Ответ у оркестратора; РОВНО код 1 = «нет» — код 2 значит «старая копия
 # скрипта, верба не знает», и тогда молчим, как раньше.
 _stb=
-case "$TRANSPORT" in xray) if [ "${_st_meow:-0}" = 1 ]; then _stb=meow; else _stb=xray; fi ;; hy2) _stb=hysteria ;; trusttunnel) _stb=trusttunnel-client ;; esac
+case "$TRANSPORT" in xray) if [ "${_st_meow:-0}" = 1 ]; then _stb=meow; else _stb=xray; fi ;; hy2) if [ -x "$(bin_path meow)" ]; then _stb=meow; else _stb=hysteria; fi ;; trusttunnel) _stb=trusttunnel-client ;; esac
 if [ -n "$_stb" ]; then
     _stf=$(bin_form "$_stb")
     if [ "$_stf" = image ]; then

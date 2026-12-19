@@ -78,7 +78,15 @@ TABLE=1000
 TUN=xtun
 SOCKS_ADDR=127.0.0.1
 SOCKS_PORT=10808                             # ТОТ ЖЕ порт, что у xray → общий hev.yaml несёт оба
-HY2=$(bin_path hysteria)
+HY2_ENGINE=${HY2_ENGINE:-}
+[ -n "$HY2_ENGINE" ] || HY2_ENGINE=$(cat "$ENODIA_STATE/.hy2-engine" 2>/dev/null | tr -d ' \r\n')
+case "$HY2_ENGINE" in meow|hysteria) ;; *) HY2_ENGINE=auto ;; esac
+if [ "$HY2_ENGINE" = auto ]; then
+    if [ -x "$(bin_path meow)" ]; then HY2_ENGINE=meow; else HY2_ENGINE=hysteria; fi
+fi
+if [ "$HY2_ENGINE" = meow ]; then HY2=$(bin_path meow); else HY2=$(bin_path hysteria); fi
+MEOW_HY2_RUNTIME=/tmp/enodia-meow-hy2.yaml
+MEOW_HY2_HOME=/tmp/enodia-meow-hy2-home
 HEV=$(bin_path hev)
 HY2_YAML="${ENODIA_SELECTION_INPUT:-$ENODIA_STATE}/hysteria.yaml"       # активный конфиг (генерит меню; socks5.listen ОБЯЗАН быть 127.0.0.1:10808)
 SEED_CONF="/etc/dnsmasq.d/02-altserver.conf" # локальный dnsmasq-ответ server-host->IP (демон резолвит имя сам)
@@ -282,6 +290,17 @@ spawn_hysteria() {
     HY2_PUBLISHING=1
     [ "${1:-}" = seeded ] || seed_server_dns || return 1
     hy2_endpoints set '' || return 1
+    if [ "$HY2_ENGINE" = meow ]; then
+        mkdir -p "$MEOW_HY2_HOME" || { log "не удалось создать $MEOW_HY2_HOME"; return 1; }
+        if ! sh "$ENODIA_DIR/meow-convert.sh" hy2 "$HY2_YAML" "$MEOW_HY2_RUNTIME" "$SOCKS_PORT" >>"$HY2_LOG" 2>&1; then
+            log "meow-convert.sh hy2 отказал (см. $HY2_LOG)"; return 1
+        fi
+        if ! "$HY2" -t -d "$MEOW_HY2_HOME" -f "$MEOW_HY2_RUNTIME" >>"$HY2_LOG" 2>&1; then
+            log "meow -t отверг Hysteria2-конфиг (см. $HY2_LOG)"; return 1
+        fi
+        daemon_exec_nofile start-stop-daemon -S -b -m -p "$HY2_PID" -x /bin/sh -- -c "exec env MIMALLOC_ALLOW_THP=0 MIMALLOC_PURGE_DELAY=0 MIMALLOC_GENERIC_COLLECT=100 TOKIO_WORKER_THREADS=${MEOW_WORKERS:-1} '$HY2' -d '$MEOW_HY2_HOME' -f '$MEOW_HY2_RUNTIME' >>'$HY2_LOG' 2>&1" || return 1
+        return 0
+    fi
     hy2_go_admit '' || return 1
     go_launch start-stop-daemon -S -b -m -p "$HY2_PID" -x /bin/sh -- -c "$(go_handoff_code)exec $(hy2_go_cap)'$HY2' -c '$HY2_YAML' >>'$HY2_LOG' 2>&1" enodia-go "$ENODIA_DIR/daemon-lib.sh" "${GO_RANK:-}" || { go_release; return 1; }
     go_release_pidfile "$HY2_PID" hysteria
@@ -661,6 +680,10 @@ slot_gen_conf() {   # $1 = id ; $2 = имя конфига
 }
 
 slot_start_daemons() {   # $1 = id ; $2 = имя конфига
+    if [ "$HY2_ENGINE" = meow ]; then
+        log "слот №$1: Hysteria2 через meow-движок пока не поддерживает слоты"
+        return 1
+    fi
     [ -x "$HY2" ] || { log "слот №$1: НЕТ бинаря $HY2"; return 1; }
     [ -x "$HEV" ] || { log "слот №$1: НЕТ бинаря hev"; return 1; }
     _id="$1"; _port=$(slot_socks_port "$_id")

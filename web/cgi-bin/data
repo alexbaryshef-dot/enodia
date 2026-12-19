@@ -708,6 +708,7 @@ emit_update() {
 	ix=false; [ -x "$(bin_path xray)" ]        && ix=true
 	im=false; [ -x "$(bin_path meow)" ]        && im=true
 	ih=false; [ -x "$(bin_path hysteria)" ]    && ih=true
+	[ -x "$(bin_path meow)" ] && ih=true
 	it=false; sh "$D/transport.sh" installed trusttunnel >/dev/null 2>&1 && it=true
 	ib=false; [ -x "$(bin_path byedpi)" ]      && ib=true
 	iz=false; sh "$D/transport.sh" installed zapret >/dev/null 2>&1 && iz=true   # zapret (ортогональный транспорт, alt-ось не занимает) — для add-on строки; binary + support package (AX3600)
