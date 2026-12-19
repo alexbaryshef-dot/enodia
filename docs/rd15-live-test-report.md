@@ -202,3 +202,41 @@ SOCKS TCP и UDP через xtun/table 1000. Постоянная установ
 в `/data` ещё не делалась (свободно ~2.6 МБ до теста; нужно освободить
 место). Полный этап 6 — ребут, слоты, failover, DNS-сценарии, сутки RSS —
 остаётся невыполненным. Этап 7 не начинался.
+## Постоянная установка на RD15 и ребут (20.12 ~01:14–01:20)
+
+Владелец явно разрешил удалить Xray-компонент. Сделано:
+
+- VPN штатно выключен; `xray.sqfs` удалён после остановки Xray (освободилось
+  до 11 720 kB в `/data`); образ `/tmp/enodia-img/xray` размонтирован.
+- В `/data/usr/app/enodia` распакованы новые runtime-файлы ветки
+  (`transport.sh`, `transport-meow.sh`, `meow-convert.sh`, `packages.sh`,
+  `status.sh`, `enodia.py`, `clean.sh`, `uninstall.sh`, `SHA256SUMS`,
+  `bin-manifest.txt`, `update-manifest.txt`, `web/assets/panel.js`,
+  `web/cgi-bin/{status,data}`).
+- Патченый ARMv7 meow скопирован в `/data/usr/app/enodia-bin/meow`
+  (3 795 804 байт, SHA-256 `5b3b8c2b…f3f081`); Xray-бинарника на роутере
+  больше нет. После установки `/data` свободно 6 112 kB, после ребута —
+  6 100 kB.
+- `transport.sh engine get` → `meow`; `transport.sh ready xray` → rc=0;
+  `transport.sh list` → `xray`; `vpn-toggle.sh on` → rc=0.
+- Сразу после включения: meow PID 7825, hev PID 8171, 10808 слушает meow,
+  table 1000 `default dev xtun`, egress через SOCKS `144.31.2.24`,
+  `nslookup example.com 1.1.1.1` успешно.
+
+**Проверка ребутом:** роутер перезагружен; uptime сброшен. Через ~124 с
+после загрузки автоматически, без ручного запуска:
+
+- `vpn_off=no`, `transport=xray`, `engine=meow`;
+- meow PID 21243, hev PID 21538, 127.0.0.1:10808 слушает meow;
+- table 1000 — `default dev xtun`, xtun существует;
+- `curl --socks5-hostname 127.0.0.1:10808 https://api.ipify.org` →
+  144.31.2.24; `nslookup example.com 1.1.1.1` успешно;
+- `transport.sh ready xray` → 0, `transport.sh health xray` → 0;
+- meow RSS 15 556 kB, HWM 18 440 kB, 2 потока; hev RSS 824 kB;
+- счётчики xtun после загрузки уже 27 226 RX / 11 634 TX пакетов —
+  трафик реально идёт через meow.
+
+`xray.sqfs` отсутствует; SHA-256 meow совпадает с артефактом. Это уже не
+staged-копия, а постоянная установка с автоматическим стартом после ребута.
+Не проверены пока: слоты, failover, смена транспорта, полный fail-open после
+постоянной установки и суточный RSS. Этап 7 (Hysteria2) не начинался.

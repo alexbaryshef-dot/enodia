@@ -77,11 +77,16 @@ ASSOCIATE, но добавляет TUN, kernel 5.4.213, iptables RD15 и watchdo
 
 ## Что осталось
 
-- постоянная установка компонента: на `/data` свободно 2 796 kB, а UPX
-  meow armv7 — 3 795 804 байт; нужно сначала освободить место/снять Xray;
-- оставшиеся сценарии этапа 6: ребут, смена транспорта, failover, слоты,
-  DNS, полный fail-open table 1000 и сутки памяти; **staged-интеграция
-  20.12 01:04 прошла успешно** после исправления `APPLY_BYPASS` (до этого
-  первый прогон дал петлю на VLESS-сервер и ребут) — TCP SOCKS и UDP DNS
-  через xtun/table 1000, up/down rc=0; см. `docs/rd15-live-test-report.md`;
+- **постоянная установка выполнена 20.12:** с разрешения владельца удалён
+  `xray.sqfs`, патченый meow 3 795 804 байт установлен в
+  `/data/usr/app/enodia-bin/meow`, новые runtime-скрипты — в
+  `/data/usr/app/enodia`; `engine=meow`, `/data` свободно 6 100 kB;
+  **ребут пройден** — meow поднялся автоматически (PID 21243, xtun,
+  table 1000, egress 144.31.2.24, ready/health = 0; RSS 15 556 kB,
+  HWM 18 440 kB, hev RSS 824 kB);
+- оставшиеся сценарии этапа 6: слоты, failover, смена транспорта между
+  движками/носителями, полный fail-open после постоянной установки и
+  сутки RSS; staged-интеграция 20.12 01:04 прошла успешно после
+  исправления `APPLY_BYPASS` — TCP SOCKS и UDP DNS через xtun/table 1000,
+  up/down rc=0; см. `docs/rd15-live-test-report.md`;
 - этап 7 (Hysteria2) не начинался.
