@@ -1,12 +1,12 @@
 # meow-интеграция: статус проверок
 
 > **Обновление 19–20.12:** роутер выдал `uname -m = armv7l`, CPU VFPv4,
-> BusyBox ELF32 ARM. Собрана и проверена ARMv7 hard-float сборка
-> (run 50508407411). На RD15 hev/xtun manual-тест прошёл для
-> TCP+TLS+Vision: TCP и UDP через hev работают. Однако **активный gRPC
-> REALITY-профиль падает внутри meow 0.32.0** (`grpc: write buffer changed
-> after Pending`) — полная замена Xray для этого провайдера заблокирована.
-> Подробности: `docs/rd15-live-test-report.md`.
+> BusyBox ELF32 ARM. Собрана ARMv7 hard-float сборка (run 50508407411).
+> Initial live-тест выявил баг gRPC в meow 0.32.0, но он исправлен локальным
+> патчем `patches/meow-grpc-reslice.patch`; патченная сборка
+> (run 50510017480) на RD15 **работает на активном gRPC+REALITY-профиле
+> Poland**: TCP через SOCKS, TCP и UDP через hev/xtun. Подробности:
+> `docs/meow-grpc-patch.md` и `docs/rd15-live-test-report.md`.
 
 Дата: 2026-12-19. Ветка: `feat/meow-transport`.
 
@@ -60,24 +60,25 @@
 ASSOCIATE, но добавляет TUN, kernel 5.4.213, iptables RD15 и watchdog, которые
 лаборатория не воспроизводит.
 
-## Что осталось после живого теста 19–20.12.2026
+## Живой тест после патча gRPC
 
-Manual-этап 3 на RD15 выполнен частично (см. `docs/rd15-live-test-report.md`):
-ARMv7 `meow -v/-t`, TCP через SOCKS, hev/xtun и TCP+UDP через xtun на
-профиле VLESS TCP+TLS+Vision прошли. Полный baseline Xray снят (19 232 kB
-RSS, HWM 29 188 kB), meow на TCP-профиле — 11 416 / 14 708 kB; скорость
-измерена `curl` (iperf3 на роутере нет).
+Патченная ARMv7-сборка (run 50510017480) проверена на RD15
+(см. `docs/rd15-live-test-report.md`, `docs/meow-grpc-patch.md`):
 
-Не выполнено / заблокировано:
+- `meow -v/-t` активного профиля Poland (VLESS+gRPC+REALITY) — успешно;
+- TCP через SOCKS: egress 144.31.2.24, 10 МБ Cloudflare за 2.408 с
+  (4.15 МБ/с; у Xray на том же профиле в двух замерах 2.03 и 1.54 МБ/с);
+- RSS meow 11 112 kB, HWM 14 708 kB, 3 потока против Xray
+  23 320 / 28 448 kB, 11 потоков на втором замере;
+- через hev/xtun на этом же активном gRPC+REALITY профиле прошли
+  UDP DNS (`nslookup example.com 1.1.1.1`) и TCP (`curl` → 144.31.2.24);
+- тестовые процессы/файлы удалены; VPN возвращён в **ON**, как был на
+  момент второго входа на роутер (установленный Xray работает).
 
-- **gRPC+REALITY** (активный профиль Poland) падает в meow 0.32.0 с
-  `grpc: write buffer changed after Pending`; без исправления meow
-  полная замена Xray для этого провайдера невозможна;
+## Что осталось
+
 - постоянная установка компонента: на `/data` свободно 2 796 kB, а UPX
-  meow armv7 — 3 797 212 байт; нужно сначала освободить место/снять Xray;
+  meow armv7 — 3 795 804 байт; нужно сначала освободить место/снять Xray;
 - оставшиеся сценарии этапа 6: ребут, смена транспорта, failover, слоты,
   DNS, полный fail-open table 1000 и сутки памяти;
 - этап 7 (Hysteria2) не начинался.
-
-Исходное состояние роутера восстановлено: VPN оставлен выключенным, как при
-входе; временные правила, тестовые процессы и файлы в `/tmp` удалены.

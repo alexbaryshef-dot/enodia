@@ -1,11 +1,20 @@
 # meow-rs: отчёт о сборке (этап 2)
 
 > **Корректировка по факту:** `uname -m` на RD15 — `armv7l`, BusyBox ELF32 ARM,
-> CPU с VFPv4. Поэтому основной целевой бинарь — **`armv7-unknown-linux-musleabihf`**
-> (run 50508407411): сырой ELF 11 689 504 байт, UPX 3 797 212 байт,
-> `bin/armv7/meow.user`; он прошёл `meow -v`, `meow -t` и живой manual-тест на
-> роутере. Aarch64-сборка ниже остаётся для других моделей, но для этого RD15
-> неприменима. Подробности — `docs/rd15-live-test-report.md`.
+> CPU с VFPv4. Поэтому основной целевой бинарь — **`armv7-unknown-linux-musleabihf`**.
+> Исходная сборка run 50508407411 прошла `meow -v/-t`, но живой тест вскрыл
+> баг gRPC; он исправлен патчем `patches/meow-grpc-reslice.patch`.
+> **Итоговые бинари** — из run [50510017480](https://github.com/alexbaryshef-dot/enodia/actions/runs/50510017480)
+> (патченные, обе архитектуры):
+> - armv7: сырой ELF 11 689 504 байт, UPX **3 795 804** байт,
+>   SHA-256 UPX `5b3b8c2b77315427611b94f6b1999ebeb77aafb0dfa20e1af1b48fd1f5f3f081`;
+> - aarch64: сырой ELF 11 706 848 байт, UPX **3 692 820** байт,
+>   SHA-256 UPX `e6a74e4f08eccb30aa55c706f04e4723c8dffea028d553a9ee0a719f5d96237a`.
+>
+> Патченный armv7 прошёл `meow -v/-t` и живой тест RD15 на активном
+> gRPC+REALITY профиле через SOCKS, а также TCP+UDP через hev/xtun.
+> Aarch64-сборка остаётся для других моделей, для этого RD15 неприменима.
+> Подробности — `docs/rd15-live-test-report.md` и `docs/meow-grpc-patch.md`.
 
 Дата: 2026-12-19. Ветка: `feat/meow-transport`.
 
