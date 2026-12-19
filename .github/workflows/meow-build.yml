@@ -76,13 +76,15 @@ jobs:
           #   vless-vision          XTLS Vision
           #   vless-encryption      mlkem768x25519plus (current Xray/3x-ui nodes)
           #   hysteria2             Hysteria2 for the later hysteria stage
-          #   listener-socks5       local SOCKS5 listener only (no TUN/TProxy code)
+          #   listener-mixed        meow 0.32 gates its socks-port on this feature
+          #                         (it pulls listener-socks5 + listener-http;
+          #                         no TUN/TProxy listener features are included)
           #   mux                   Mux.Cool carrier for Vision + UDP (TUN clients
           #                         use UDP ASSOCIATE; without mux Vision reports
           #                         udp: false in meow 0.32)
           cargo zigbuild --release --locked --target "$TARGET" --bin meow \
             --no-default-features \
-            --features "vless,vless-vision,vless-encryption,hysteria2,listener-socks5,mux"
+            --features "vless,vless-vision,vless-encryption,hysteria2,listener-mixed,mux"
 
       - name: Inspect binary, linkage, size and checksum
         shell: bash
@@ -94,7 +96,7 @@ jobs:
             echo "meow-tag: ${MEOW_TAG}"
             echo "meow-commit: ${MEOW_COMMIT}"
             echo "target: ${TARGET}"
-            echo "features: vless,vless-vision,vless-encryption,hysteria2,listener-socks5,mux"
+            echo "features: vless,vless-vision,vless-encryption,hysteria2,listener-mixed,mux"
             echo "profile: opt-level=s, lto=true, codegen-units=1, strip=symbols, panic=abort"
             echo "built-utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "bytes: $(stat -c '%s' "$bin")"
