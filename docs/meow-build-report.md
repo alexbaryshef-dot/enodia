@@ -1,5 +1,12 @@
 # meow-rs: отчёт о сборке (этап 2)
 
+> **Корректировка по факту:** `uname -m` на RD15 — `armv7l`, BusyBox ELF32 ARM,
+> CPU с VFPv4. Поэтому основной целевой бинарь — **`armv7-unknown-linux-musleabihf`**
+> (run 50508407411): сырой ELF 11 689 504 байт, UPX 3 797 212 байт,
+> `bin/armv7/meow.user`; он прошёл `meow -v`, `meow -t` и живой manual-тест на
+> роутере. Aarch64-сборка ниже остаётся для других моделей, но для этого RD15
+> неприменима. Подробности — `docs/rd15-live-test-report.md`.
+
 Дата: 2026-12-19. Ветка: `feat/meow-transport`.
 
 ## Что собрано
