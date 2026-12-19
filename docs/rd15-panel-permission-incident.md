@@ -20,3 +20,20 @@ chmod 755 /data/usr/app/enodia/{transport-meow.sh,meow-convert.sh}
 `transport.sh ready xray` → 0. При следующих деплоях нужно сохранять
 исполнительные биты или делать `chmod` после распаковки.
 
+## Подписки: «нет бинаря» при живом meow
+
+После удаления Xray `/cgi-bin/list` всё ещё проверял `bin_present xray`
+только по файлу `xray`. Панель берёт оттуда `srvBin.xray` для строк
+серверов и подписок, поэтому показывала «нет бинаря», хотя VLESS-серверы
+обслуживал установленный meow. Исправлено (коммит `04dda7f`):
+
+```text
+xray) if .vless-engine=meow or (.vless-engine is auto and meow exists):
+          require meow + hev
+      else require xray + hev
+```
+
+`web/cgi-bin/list` обновлён на роутере и проверен `sh -n`; права файла
+восстановлены `755`. После жёсткого обновления панели подписи
+«нет бинаря» в строках подписок исчезают.
+
