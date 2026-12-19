@@ -103,7 +103,6 @@ jobs:
           set -euo pipefail
           git clone --depth 1 --branch feat/meow-transport \
             https://github.com/alexbaryshef-dot/enodia.git enodia
-          (cd enodia && git fetch --depth 1 origin 7db2fd4 && git checkout 7db2fd4)
           sh enodia/meow-convert.sh xray /tmp/meow-lab/client-xray.json /tmp/meow-lab/meow-client.yaml 10808
           cat /tmp/meow-lab/meow-client.yaml
           mkdir -p /tmp/meow-lab/meow-home
