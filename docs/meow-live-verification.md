@@ -5,7 +5,9 @@
 TCP через SOCKS, hev/xtun и TCP+UDP через xtun на профиле VLESS TCP+TLS+Vision.
 Найденный баг gRPC в meow 0.32.0 исправлен локальным патчем и перепроверен
 на активном VLESS gRPC+REALITY; подробности в `docs/rd15-live-test-report.md`
-и `docs/meow-grpc-patch.md`. Команды ниже
+и `docs/meow-grpc-patch.md`. Повторный staged-прогон 20.12 01:04 после
+исправления `APPLY_BYPASS` прошёл: `transport.sh up/down` rc=0, TCP SOCKS
+и UDP DNS через xtun/table 1000. Команды ниже
 остаются планом для постоянной интеграции и оставшихся сценариев этапа 6;
 они меняют активную несущую — не запускайте вслепую.
 

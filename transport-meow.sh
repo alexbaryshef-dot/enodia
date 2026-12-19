@@ -77,6 +77,7 @@ HEV_LOG=/tmp/enodia-hev.log
 HEV_PID=/tmp/enodia-hev.pid
 MEOW_PID=/tmp/enodia-meow.pid
 HEV_YAML="$ENODIA_DIR/hev.yaml"
+APPLY_BYPASS="$ENODIA_DIR/apply-bypass.sh"
 SEED_CONF="/etc/dnsmasq.d/02-altserver.conf"
 TRANSPORT_FLAG="$ENODIA_STATE/.transport"
 SWITCH_LOCK=/tmp/enodia-switching.lock
@@ -548,4 +549,3 @@ case "$1" in
     slot-iface)  slot_lib_ok || exit 2; slot_tun "$2" ;;
     *) echo "usage: $0 up|down|cold|status|health|failover|dns|endpoint|slot-up <id> <cfg>|slot-down <id>|slot-health <id>|slot-iface <id>" >&2; exit 2 ;;
 esac
-

@@ -159,3 +159,46 @@ hev (`/data/usr/app/enodia-bin/hev`, уже установленный) запу
 
 Итог: **этап 6 и постоянная интеграция не пройдены**; `/data` не менялся,
 роутер работает в исходной установке (Xray + hev, VPN включён).
+
+## Успешный staged-прогон после исправления обхода endpoint (01:03–01:05)
+
+Разбор первого staged-прогона показал настоящую причину сбоя: в
+`transport-meow.sh` не была определена переменная
+`APPLY_BYPASS="$ENODIA_DIR/apply-bypass.sh"`. Из-за этого `carrier_endpoint`
+молча возвращался, IP VLESS-сервера не попадал в обход xtun, и meow пытался
+идти к серверу через собственный туннель. В логе — тысячи
+`Socks5 144.31.3.68:8443 dial error using proxy: ... Connection reset by peer`.
+Это также объясняет, почему в первом staged-запуске трафик мог лавинообразно
+размножаться до ребута. После исправления endpoint-bypass снова составляет
+69 байт, а в успешном логе meow ошибок `Connection reset by peer` — 0.
+
+Повторный прогон (с явного разрешения владельца; трассировка в
+`/data/etc/enodia-stage6.trace`, скопирована локально):
+
+1. `vpn-toggle.sh off` штатно снял Xray (`.vpn-off`, xtun нет, 10808 свободен).
+2. Staged `transport.sh up xray` с `ENODIA_DIR=/tmp/enodia-stage`,
+   `ENODIA_BIN=/tmp/enodia-stage-bin` завершился **rc=0** за ~20 с.
+   `transport-meow.sh` поднял meow и hev; `transport.sh` применил общие
+   `mark-core`/iptables, таблицу 1000 и `geo_first_up`.
+3. `transport-meow.sh status`: `default dev xtun scope link`,
+   meow pid 7681, hev pid 7982, 127.0.0.1:10808 слушает,
+   egress через SOCKS — **144.31.2.24**.
+4. `curl --socks5-hostname 127.0.0.1:10808 https://api.ipify.org` →
+   **144.31.2.24**, rc=0.
+5. `nslookup example.com 1.1.1.1` через policy-routing Enodia → адреса
+   получены, rc=0; `xtun` RX 88→92 пакетов. Это UDP через общий xtun/table 1000.
+6. Staged `transport.sh down xray` → **rc=0**, meow/hev остановлены,
+   `meow-несущая снята -> прямой режим (fail-open)`.
+7. `/tmp/enodia-stage*` удалены, после чего исходный `vpn-toggle.sh on`
+   поднял уже установленный Xray (из-за нехватки RAM после прогона первый
+   запуск Xray с GOMEMLIMIT=64MiB не успел за 8 с; сторож затем поднял его).
+   Финальная проверка: `vpn_off=no`, `transport=xray`, 10808 слушает
+   (pid 15493), xtun есть, egress 144.31.2.24. Ребутов во втором прогоне не было.
+
+Итог этого прогона: **интегрированный staged-путь up/down через
+`transport.sh` + `transport-meow.sh` + converter + patched meow + hev
+работает на реальном RD15 для активного gRPC+REALITY-профиля**, включая
+SOCKS TCP и UDP через xtun/table 1000. Постоянная установка компонента
+в `/data` ещё не делалась (свободно ~2.6 МБ до теста; нужно освободить
+место). Полный этап 6 — ребут, слоты, failover, DNS-сценарии, сутки RSS —
+остаётся невыполненным. Этап 7 не начинался.
