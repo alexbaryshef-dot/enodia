@@ -37,3 +37,8 @@ xray) if .vless-engine=meow or (.vless-engine is auto and meow exists):
 восстановлены `755`. После жёсткого обновления панели подписи
 «нет бинаря» в строках подписок исчезают.
 
+Чтобы это не повторилось при повторном развёртывании из ветки, в Git
+зафиксированы исполнительные биты (`100755`) для `clean.sh`, `packages.sh`,
+`status.sh`, `transport.sh`, `uninstall.sh` и
+`web/cgi-bin/{data,status,list}`. `git archive` теперь сохраняет их
+исполнимыми; `transport-meow.sh` и `meow-convert.sh` уже были `100755`.
