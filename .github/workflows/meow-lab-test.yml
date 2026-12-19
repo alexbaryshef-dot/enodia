@@ -137,10 +137,17 @@ jobs:
             >/tmp/meow-lab/meow.log 2>&1 &
           echo $! > /tmp/meow-lab/meow.pid
           cleanup() {
+            rc=$?
             set +e
+            echo "--- cleanup (exit $rc): meow log ---"
+            tail -n 80 /tmp/meow-lab/meow.log 2>/dev/null || true
+            echo "--- cleanup: xray server log ---"
+            tail -n 40 /tmp/meow-lab/xray-server.log 2>/dev/null || true
+            tail -n 20 /tmp/meow-lab/xray-server.out 2>/dev/null || true
             for f in meow.pid xray.pid http.pid udp.pid; do
               [ -f "/tmp/meow-lab/$f" ] && kill "$(cat /tmp/meow-lab/$f)" 2>/dev/null
             done
+            exit "$rc"
           }
           trap cleanup EXIT
           ok=0
@@ -152,7 +159,7 @@ jobs:
             echo 'meow did not bind SOCKS port'; cat /tmp/meow-lab/meow.log; exit 1
           fi
           echo '--- TCP via SOCKS5 ---'
-          curl -fsS --max-time 15 --noproxy '' --socks5-hostname 127.0.0.1:10808 \
+          curl -v -sS --max-time 15 --noproxy '' --socks5-hostname 127.0.0.1:10808 \
             http://127.0.0.1:18080/ | tee /tmp/meow-lab/tcp.out
           grep -Fq 'meow-lab-tcp-ok' /tmp/meow-lab/tcp.out
           echo '--- UDP ASSOCIATE via same SOCKS5 listener (through VLESS Vision to UDP echo) ---'
