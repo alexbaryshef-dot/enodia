@@ -1,0 +1,74 @@
+name: Meow integration static tests
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - meow-convert.sh
+      - transport-meow.sh
+      - .github/workflows/meow-static-tests.yml
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: POSIX shell syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh -n transport-meow.sh
+          sh -n meow-convert.sh
+          sh -n transport.sh
+          sh -n packages.sh
+          sh -n clean.sh
+          sh -n uninstall.sh
+          sh -n web/cgi-bin/status
+          sh -n web/cgi-bin/data
+
+      - name: Python syntax of PC installer
+        run: python3 -m py_compile enodia.py
+
+      - name: Test vless:// link to Clash YAML
+        shell: bash
+        run: |
+          set -euo pipefail
+          link='vless://11111111-1111-4111-8111-111111111111@example.com:443?type=tcp&security=reality&encryption=none&flow=xtls-rprx-vision&sni=www.example.com&fp=chrome&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=aa&spx=%2F#Test%20node'
+          sh meow-convert.sh link "$link" /tmp/link.yaml 10808
+          cat /tmp/link.yaml
+          grep -Fq "    server: 'example.com'" /tmp/link.yaml
+          grep -Fq "    port: 443" /tmp/link.yaml
+          grep -Fq "    flow: 'xtls-rprx-vision'" /tmp/link.yaml
+          grep -Fq "    server: 'www.example.com'" /tmp/link.yaml || grep -Fq "    servername: 'www.example.com'" /tmp/link.yaml
+          grep -Fq "      public-key: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'" /tmp/link.yaml
+          grep -Fq "      short-id: 'aa'" /tmp/link.yaml
+          grep -Fq "    port: 10808" /tmp/link.yaml
+          grep -Fq "    type: socks5" /tmp/link.yaml
+          grep -Fq "  - MATCH,proxy" /tmp/link.yaml
+          if grep -Eq '^tun:|^tproxy-port:|^redir-port:|^routing-mark:' /tmp/link.yaml; then
+            echo 'ERROR: converter emitted a firewall/TUN key'; exit 1
+          fi
+
+      - name: Test base64 subscription splitting
+        shell: bash
+        run: |
+          set -euo pipefail
+          a='vless://11111111-1111-4111-8111-111111111111@one.example:443?type=ws&security=tls&sni=one.example&path=%2Fws&host=cdn.example#One'
+          b='vless://22222222-2222-4222-8222-222222222222@two.example:8443?type=grpc&security=tls&sni=two.example&serviceName=svc#Two'
+          printf '%s\n%s\n' "$a" "$b" | base64 -w0 > /tmp/subs.b64
+          rm -rf /tmp/meow-sub-out
+          sh meow-convert.sh subscription /tmp/subs.b64 /tmp/meow-sub-out node 10808
+          ls -l /tmp/meow-sub-out
+          test -s /tmp/meow-sub-out/node-1.yaml
+          test -s /tmp/meow-sub-out/node-2.yaml
+          grep -Fq "    server: 'one.example'" /tmp/meow-sub-out/node-1.yaml
+          grep -Fq "    server: 'two.example'" /tmp/meow-sub-out/node-2.yaml
+          grep -Fq "    network: 'grpc'" /tmp/meow-sub-out/node-2.yaml
+          grep -Fq "      grpc-service-name: 'svc'" /tmp/meow-sub-out/node-2.yaml
