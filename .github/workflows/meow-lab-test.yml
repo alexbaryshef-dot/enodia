@@ -82,7 +82,10 @@ jobs:
                 "tlsSettings": {"certificates": [{"certificateFile": "/tmp/meow-lab/cert.pem", "keyFile": "/tmp/meow-lab/key.pem"}]}
               }
             }],
-            "outbounds": [{"protocol": "freedom", "tag": "direct"}]
+            "outbounds": [{
+              "protocol": "freedom", "tag": "direct",
+              "settings": {"firewall": [{"action": "allow", "ip": ["127.0.0.0/8"]}]}
+            }]
           }
           JSON
           /tmp/xray/xray run -config server.json >/tmp/meow-lab/xray-server.out 2>&1 &
