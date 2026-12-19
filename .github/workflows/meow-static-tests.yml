@@ -49,8 +49,8 @@ jobs:
           grep -Fq "    server: 'www.example.com'" /tmp/link.yaml || grep -Fq "    servername: 'www.example.com'" /tmp/link.yaml
           grep -Fq "      public-key: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'" /tmp/link.yaml
           grep -Fq "      short-id: 'aa'" /tmp/link.yaml
-          grep -Fq "    port: 10808" /tmp/link.yaml
-          grep -Fq "    type: socks5" /tmp/link.yaml
+          grep -Fq "socks-port: 10808" /tmp/link.yaml
+          grep -Fq "bind-address: '127.0.0.1'" /tmp/link.yaml
           grep -Fq "  - MATCH,proxy" /tmp/link.yaml
           if grep -Eq '^tun:|^tproxy-port:|^redir-port:|^routing-mark:' /tmp/link.yaml; then
             echo 'ERROR: converter emitted a firewall/TUN key'; exit 1
