@@ -84,7 +84,7 @@ jobs:
             }],
             "outbounds": [{
               "protocol": "freedom", "tag": "direct",
-              "settings": {"firewall": [{"action": "allow", "ip": ["127.0.0.0/8"]}]}
+              "settings": {"finalRules": [{"action": "allow", "ip": ["127.0.0.0/8"]}]}
             }]
           }
           JSON
