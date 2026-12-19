@@ -136,9 +136,11 @@ jobs:
           set -euo pipefail
           curl -fsSL -o /tmp/upx.tar.xz \
             https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-amd64_linux.tar.xz
-          tar -xJf /tmp/upx.tar.xz -C /tmp
-          UPX=$(find /tmp -type f -name upx -perm -u+x | head -n1)
-          test -n "$UPX"
+          rm -rf "$RUNNER_TEMP/upx"
+          mkdir -p "$RUNNER_TEMP/upx"
+          tar -xJf /tmp/upx.tar.xz -C "$RUNNER_TEMP/upx" --strip-components=1
+          UPX="$RUNNER_TEMP/upx/upx"
+          test -x "$UPX"
           "$UPX" --version | head -n2
           "$UPX" -9 --best --lzma -o meow-aarch64-unknown-linux-musl.upx meow-aarch64-unknown-linux-musl
           "$UPX" -t meow-aarch64-unknown-linux-musl.upx
