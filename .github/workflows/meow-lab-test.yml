@@ -1,0 +1,193 @@
+name: Meow lab test (aarch64 under QEMU, real Xray VLESS server)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/meow-lab-test.yml
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  udp-associate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Fetch the minimal meow aarch64 artifact from the build run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 50505156121 --repo alexbaryshef-dot/enodia \
+            --name meow-v0.32.0-aarch64-unknown-linux-musl-minimal --dir meow-bin
+          chmod +x meow-bin/meow-aarch64-unknown-linux-musl
+          ls -l meow-bin
+
+      - name: Install QEMU user emulation and tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user curl unzip python3
+
+      - name: Fetch Xray server for a real VLESS Vision + TLS endpoint
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/xray.zip \
+            https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip
+          mkdir -p /tmp/xray
+          unzip -q /tmp/xray.zip -d /tmp/xray
+          chmod +x /tmp/xray/xray
+          /tmp/xray/xray version | head -n 2
+
+      - name: Start local Xray VLESS server, HTTP target and UDP echo target
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/meow-lab
+          cd /tmp/meow-lab
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -keyout key.pem -out cert.pem -subj '/CN=localhost' >/dev/null 2>&1
+          cat > server.json <<'JSON'
+          {
+            "log": {"loglevel": "warning", "error": "/tmp/meow-lab/xray-server.log"},
+            "inbounds": [{
+              "listen": "127.0.0.1", "port": 1443, "protocol": "vless",
+              "settings": {
+                "clients": [{"id": "11111111-1111-4111-8111-111111111111", "flow": "xtls-rprx-vision"}],
+                "decryption": "none"
+              },
+              "streamSettings": {
+                "network": "tcp", "security": "tls",
+                "tlsSettings": {"certificates": [{"certificateFile": "/tmp/meow-lab/cert.pem", "keyFile": "/tmp/meow-lab/key.pem"}]}
+              }
+            }],
+            "outbounds": [{"protocol": "freedom", "tag": "direct"}]
+          }
+          JSON
+          /tmp/xray/xray run -config server.json >/tmp/meow-lab/xray-server.out 2>&1 &
+          echo $! > xray.pid
+          cat > client-xray.json <<'JSON'
+          {
+            "outbounds": [{
+              "tag": "proxy", "protocol": "vless",
+              "settings": {"vnext": [{"address": "127.0.0.1", "port": 1443, "users": [
+                {"id": "11111111-1111-4111-8111-111111111111", "encryption": "none", "flow": "xtls-rprx-vision"}
+              ]}]},
+              "streamSettings": {
+                "network": "tcp", "security": "tls",
+                "tlsSettings": {"serverName": "localhost", "fingerprint": "chrome", "allowInsecure": true}
+              }
+            }]
+          }
+          JSON
+          mkdir -p /tmp/meow-lab/www
+          printf 'meow-lab-tcp-ok\n' > /tmp/meow-lab/www/index.html
+          (cd /tmp/meow-lab/www && python3 -m http.server 18080 --bind 127.0.0.1 >/tmp/meow-lab/http.log 2>&1 & echo $! > /tmp/meow-lab/http.pid)
+          python3 - <<'PY' &
+          import socket
+          s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+          s.bind(('127.0.0.1', 19999))
+          while True:
+              data, addr = s.recvfrom(65535)
+              s.sendto(data, addr)
+          PY
+          echo $! > /tmp/meow-lab/udp.pid
+          sleep 2
+          ss -ltnup | grep -E ':(1443|18080|19999)\b'
+
+      - name: Convert VLESS profile with Enodia meow-convert and validate with meow -t
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch feat/meow-transport \
+            https://github.com/alexbaryshef-dot/enodia.git enodia
+          (cd enodia && git fetch --depth 1 origin 7db2fd4 && git checkout 7db2fd4)
+          sh enodia/meow-convert.sh xray /tmp/meow-lab/client-xray.json /tmp/meow-lab/meow-client.yaml 10808
+          cat /tmp/meow-lab/meow-client.yaml
+          mkdir -p /tmp/meow-lab/meow-home
+          qemu-aarch64 "$GITHUB_WORKSPACE/meow-bin/meow-aarch64-unknown-linux-musl" \
+            -t -d /tmp/meow-lab/meow-home -f /tmp/meow-lab/meow-client.yaml
+
+      - name: Run meow aarch64 under QEMU and verify TCP and UDP ASSOCIATE
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="$PWD/meow-bin/meow-aarch64-unknown-linux-musl"
+          qemu-aarch64 "$BIN" -d /tmp/meow-lab/meow-home -f /tmp/meow-lab/meow-client.yaml \
+            >/tmp/meow-lab/meow.log 2>&1 &
+          echo $! > /tmp/meow-lab/meow.pid
+          cleanup() {
+            set +e
+            for f in meow.pid xray.pid http.pid udp.pid; do
+              [ -f "/tmp/meow-lab/$f" ] && kill "$(cat /tmp/meow-lab/$f)" 2>/dev/null
+            done
+          }
+          trap cleanup EXIT
+          ok=0
+          for i in $(seq 1 60); do
+            if (exec 3<>/dev/tcp/127.0.0.1/10808) 2>/dev/null; then exec 3>&-; exec 3<&-; ok=1; break; fi
+            sleep 1
+          done
+          if [ "$ok" != 1 ]; then
+            echo 'meow did not bind SOCKS port'; cat /tmp/meow-lab/meow.log; exit 1
+          fi
+          echo '--- TCP via SOCKS5 ---'
+          curl -fsS --max-time 15 --noproxy '' --socks5-hostname 127.0.0.1:10808 \
+            http://127.0.0.1:18080/ | tee /tmp/meow-lab/tcp.out
+          grep -Fq 'meow-lab-tcp-ok' /tmp/meow-lab/tcp.out
+          echo '--- UDP ASSOCIATE via same SOCKS5 listener (through VLESS Vision to UDP echo) ---'
+          python3 - <<'PY'
+          import socket, struct, time
+
+          def rx(s, n):
+              b = b''
+              while len(b) < n:
+                  x = s.recv(n - len(b))
+                  if not x:
+                      raise RuntimeError('short read')
+                  b += x
+              return b
+
+          c = socket.create_connection(('127.0.0.1', 10808), 10)
+          c.settimeout(15)
+          c.sendall(b'\x05\x01\x00')
+          assert rx(c, 2) == b'\x05\x00', 'SOCKS5 greeting failed'
+          c.sendall(b'\x05\x03\x00\x01\x00\x00\x00\x00\x00\x00')
+          h = rx(c, 4)
+          assert h[0] == 5 and h[1] == 0, h
+          atyp = h[3]
+          if atyp == 1:
+              relay = (socket.inet_ntoa(rx(c, 4)), struct.unpack('!H', rx(c, 2))[0])
+          elif atyp == 4:
+              relay = (socket.inet_ntop(socket.AF_INET6, rx(c, 16)), struct.unpack('!H', rx(c, 2))[0])
+          else:
+              ln = rx(c, 1)[0]
+              relay = (rx(c, ln).decode(), struct.unpack('!H', rx(c, 2))[0])
+          if relay[0] in ('0.0.0.0', '::'):
+              relay = ('127.0.0.1', relay[1])
+          print('UDP relay:', relay)
+          u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+          u.settimeout(15)
+          payload = b'meow-lab-udp-ok'
+          packet = b'\x00\x00\x00\x01' + socket.inet_aton('127.0.0.1') + struct.pack('!H', 19999) + payload
+          got = None
+          # UDP-associate relay may be lazily bound; retry a few datagrams.
+          for _ in range(8):
+              u.sendto(packet, relay)
+              try:
+                  data, _ = u.recvfrom(65535)
+              except socket.timeout:
+                  continue
+              if payload in data:
+                  got = data
+                  break
+              time.sleep(0.5)
+          if got is None:
+              raise SystemExit('UDP ASSOCIATE did not return the echo payload')
+          print('UDP ASSOCIATE OK, payload bytes:', len(got))
+          c.close(); u.close()
+          PY
+          echo '--- meow log (tail) ---'
+          tail -n 30 /tmp/meow-lab/meow.log || true
