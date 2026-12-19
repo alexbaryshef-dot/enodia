@@ -158,6 +158,7 @@ render_xray() {
     printf 'log-level: warning\n'
     printf 'bind-address: '; yq "127.0.0.1"
     printf 'socks-port: %s\n' "$PORT"
+    printf 'max-connections: 1024\n'
     printf 'proxies:\n'
     printf '  - name: "proxy"\n'
     printf '    type: vless\n'
@@ -356,6 +357,7 @@ emit_link_proxy() {
     printf 'log-level: warning\n'
     printf 'bind-address: '; yq "127.0.0.1"
     printf 'socks-port: %s\n' "$PORT"
+    printf 'max-connections: 1024\n'
     printf 'proxies:\n'
     printf '  - name: "proxy"\n'
     printf '    type: vless\n'
