@@ -34,6 +34,18 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
+      - name: Checkout Enodia build patch
+        uses: actions/checkout@v4
+        with:
+          path: enodia-src
+          sparse-checkout: patches
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Apply Enodia gRPC retry-reslice patch to meow-rs
+        shell: bash
+        run: git -C meow-src apply "$GITHUB_WORKSPACE/enodia-src/patches/meow-grpc-reslice.patch"
+
       - name: Install pinned Rust toolchain and target
         shell: bash
         run: |
@@ -185,6 +197,18 @@ jobs:
           path: meow-src
           fetch-depth: 1
           persist-credentials: false
+
+      - name: Checkout Enodia build patch
+        uses: actions/checkout@v4
+        with:
+          path: enodia-src
+          sparse-checkout: patches
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Apply Enodia gRPC retry-reslice patch to meow-rs
+        shell: bash
+        run: git -C meow-src apply "$GITHUB_WORKSPACE/enodia-src/patches/meow-grpc-reslice.patch"
 
       - name: Patch upstream ARMv7 build script to use Enodia's minimal features
         shell: bash
