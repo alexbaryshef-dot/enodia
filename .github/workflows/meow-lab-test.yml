@@ -31,6 +31,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends qemu-user curl unzip python3
 
+      - name: Build OpenWrt jsonfilter (the router already has it from libubox)
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config libjson-c-dev
+          git clone --depth 1 https://github.com/openwrt/libubox.git /tmp/libubox
+          cmake -S /tmp/libubox -B /tmp/libubox/build -DBUILD_LUA=OFF -DBUILD_EXAMPLES=OFF -DCMAKE_INSTALL_PREFIX=/usr/local
+          cmake --build /tmp/libubox/build -j2
+          sudo cmake --install /tmp/libubox/build
+          sudo ldconfig
+          git clone --depth 1 https://github.com/openwrt/jsonpath.git /tmp/jsonpath
+          cmake -S /tmp/jsonpath -B /tmp/jsonpath/build -DCMAKE_PREFIX_PATH=/usr/local
+          cmake --build /tmp/jsonpath/build -j2
+          sudo install -m755 /tmp/jsonpath/build/jsonpath /usr/local/bin/jsonfilter
+          printf '{"foo":"bar"}\n' | jsonfilter -e '@.foo'
+
       - name: Fetch Xray server for a real VLESS Vision + TLS endpoint
         run: |
           set -euo pipefail
