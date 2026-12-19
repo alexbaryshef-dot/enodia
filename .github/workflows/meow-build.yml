@@ -171,3 +171,122 @@ jobs:
             qemu-version-upx.txt
           if-no-files-found: error
           retention-days: 14
+
+  build-armv7:
+    name: meow armv7 musl (minimal, real RD15 target)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout pinned meow-rs into a subdirectory
+        uses: actions/checkout@v4
+        with:
+          repository: meow-rs/meow-rs
+          ref: ${{ env.MEOW_COMMIT }}
+          path: meow-src
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Patch upstream ARMv7 build script to use Enodia's minimal features
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('meow-src/scripts/build-armv7-musl.sh')
+          s = p.read_text()
+          old = 'cargo build --release --locked --target "$TARGET" --bin meow\n'
+          new = old.rstrip('\n') + ' --no-default-features --features "vless,vless-vision,vless-encryption,hysteria2,listener-mixed,mux"\n'
+          assert s.count(old) == 1, s.count(old)
+          p.write_text(s.replace(old, new))
+          PY
+
+      - name: Build ARMv7 hard-float musl meow in the upstream pinned container
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$PWD/meow-src:/src" -w /src \
+            -e CARGO_PROFILE_RELEASE_OPT_LEVEL=s \
+            -e CARGO_PROFILE_RELEASE_LTO=true \
+            -e CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
+            -e CARGO_PROFILE_RELEASE_PANIC=abort \
+            -e CARGO_PROFILE_RELEASE_STRIP=symbols \
+            ghcr.io/rust-cross/rust-musl-cross:armv7-musleabihf-amd64@sha256:c2603200841eac1a6681d7beef44816c9954b0f59952ae7ae96652788287e16f \
+            bash scripts/build-armv7-musl.sh
+
+      - name: Inspect ARMv7 binary, size and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="meow-src/target/armv7-unknown-linux-musleabihf/release/meow"
+          test -s "$bin"
+          cp "$bin" meow-armv7-unknown-linux-musleabihf
+          {
+            echo "meow-tag: ${MEOW_TAG}"
+            echo "meow-commit: ${MEOW_COMMIT}"
+            echo "target: armv7-unknown-linux-musleabihf"
+            echo "features: vless,vless-vision,vless-encryption,hysteria2,listener-mixed,mux"
+            echo "profile: opt-level=s, lto=true, codegen-units=1, strip=symbols, panic=abort"
+            echo "built-utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo "bytes: $(stat -c '%s' meow-armv7-unknown-linux-musleabihf)"
+            echo "sha256: $(sha256sum meow-armv7-unknown-linux-musleabihf | awk '{print $1}')"
+            echo "--- file ---"
+            file meow-armv7-unknown-linux-musleabihf
+            echo "--- ELF header / attributes ---"
+            readelf -h meow-armv7-unknown-linux-musleabihf | grep -E 'Class:|Machine:|Flags:'
+            readelf -A meow-armv7-unknown-linux-musleabihf | grep -E 'Tag_CPU_arch:|Tag_ABI_VFP_args:|Tag_CPU_arch_profile:|Tag_FP_arch:' || true
+            if readelf -d meow-armv7-unknown-linux-musleabihf 2>/dev/null | grep -q NEEDED; then
+              echo 'ERROR: binary has shared-library dependencies'; exit 1
+            fi
+            if readelf -l meow-armv7-unknown-linux-musleabihf | grep -q 'INTERP'; then
+              echo 'ERROR: binary requests a dynamic loader'; exit 1
+            fi
+            echo 'static: no INTERP and no DT_NEEDED'
+          } | tee BUILD-INFO-armv7.txt
+          sha256sum meow-armv7-unknown-linux-musleabihf > meow-armv7-unknown-linux-musleabihf.sha256
+
+      - name: Smoke-test raw ARMv7 binary under QEMU
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user
+          qemu-arm ./meow-armv7-unknown-linux-musleabihf -v | tee qemu-version-armv7.txt
+          test -s qemu-version-armv7.txt
+
+      - name: Pack ARMv7 with UPX and smoke-test packed image
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/upx.tar.xz \
+            https://github.com/upx/upx/releases/download/v5.3.1/upx-5.3.1-amd64_linux.tar.xz
+          rm -rf "$RUNNER_TEMP/upx"
+          mkdir -p "$RUNNER_TEMP/upx"
+          tar -xJf /tmp/upx.tar.xz -C "$RUNNER_TEMP/upx" --strip-components=1
+          UPX="$RUNNER_TEMP/upx/upx"
+          "$UPX" -9 --best --lzma -o meow-armv7-unknown-linux-musleabihf.upx meow-armv7-unknown-linux-musleabihf
+          "$UPX" -t meow-armv7-unknown-linux-musleabihf.upx
+          {
+            echo "upx-version: $("$UPX" --version | head -n1)"
+            echo "raw-bytes: $(stat -c '%s' meow-armv7-unknown-linux-musleabihf)"
+            echo "upx-bytes: $(stat -c '%s' meow-armv7-unknown-linux-musleabihf.upx)"
+            echo "upx-sha256: $(sha256sum meow-armv7-unknown-linux-musleabihf.upx | awk '{print $1}')"
+          } | tee UPX-INFO-armv7.txt
+          sha256sum meow-armv7-unknown-linux-musleabihf.upx > meow-armv7-unknown-linux-musleabihf.upx.sha256
+          qemu-arm ./meow-armv7-unknown-linux-musleabihf.upx -v | tee qemu-version-armv7-upx.txt
+          test -s qemu-version-armv7-upx.txt
+
+      - name: Upload ARMv7 meow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: meow-${{ env.MEOW_TAG }}-armv7-unknown-linux-musleabihf-minimal
+          path: |
+            meow-armv7-unknown-linux-musleabihf
+            meow-armv7-unknown-linux-musleabihf.sha256
+            meow-armv7-unknown-linux-musleabihf.upx
+            meow-armv7-unknown-linux-musleabihf.upx.sha256
+            BUILD-INFO-armv7.txt
+            UPX-INFO-armv7.txt
+            qemu-version-armv7.txt
+            qemu-version-armv7-upx.txt
+          if-no-files-found: error
+          retention-days: 14
