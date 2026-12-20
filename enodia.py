@@ -330,7 +330,6 @@ BIN_NAMES = (
     "awg.user",
     "xray.user",
     "xray.sqfs.user",
-    "meow.user",
     "hev.user",
     "hysteria.user",
     "hysteria.sqfs.user",
@@ -362,6 +361,10 @@ BIN_NAMES = (
 )
 # Additional artifacts ship only for the listed userspace and CPU capabilities.
 BIN_ARCH_ONLY = {
+    # The patched meow build exists for hard-float ARMv7 and ARM64 only.
+    # Scoping it here keeps armv7sf setup archives valid instead of asking
+    # for a binary this fork cannot build yet.
+    "meow.user": ("arm64", "armv7"),
     "trusttunnel-client.user": ("arm64", "armv7"),
     "trusttunnel-client.sqfs.user": ("arm64", "armv7"),
 }
