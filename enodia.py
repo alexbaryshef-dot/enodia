@@ -390,7 +390,11 @@ DEFAULT_ARCH = "arm64"
 #     локальный socks с десинком). Без него установка компонентов из панели упирается ровно в то,
 #     ради чего роутер и настраивают: у части провайдеров raw.githubusercontent душат по SNI.
 # Итого ~0.4 МБ против ~15 МБ прежнего набора — и дистрибутив, и пик занятого флеша.
-BOOTSTRAP_BINS = ("byedpi.user", "nfqws.user", "hev.user")
+# The fork's main engine must arrive with the wizard: fresh-install panels
+# otherwise try to fetch "meow" from the upstream component channel, which
+# has no such binary.  arm64/armv7 only; armv7sf simply warns and keeps
+# the rest of its bootstrap set.
+BOOTSTRAP_BINS = ("byedpi.user", "nfqws.user", "hev.user", "meow.user")
 
 
 def _shq(v):
