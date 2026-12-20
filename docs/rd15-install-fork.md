@@ -4,6 +4,10 @@
 Отдельный установочный архив: **`enodia-setup-1.7.0-meow-100190.zip`**
 (код пакета `100190`). Он собран из этой ветки и содержит:
 
+Готовый релиз:
+<https://github.com/alexbaryshef-dot/enodia/releases/tag/v1.7.0-meow-100190>
+(ассеты `enodia-setup-1.7.0-meow-100190.zip` и `enodia-100190.tar.gz`).
+
 - исправленный `meow` 0.32.0 для `arm64` и `armv7` (gRPC-патч, low-memory
   настройки запуска, `max-connections: 1024`, `tcp-idle-timeout: 300`);
 - `meow-convert.sh`, `transport-meow.sh`, meow-режим в `transport-hy2.sh`
@@ -39,10 +43,10 @@ sh /data/usr/app/enodia/apply-bypass.sh port-add any udp 443 block
 Пункты 4–6 — это настройки состояния, а не часть установочного архива:
 подписка/токены и правила не кладутся в публичный пакет.
 
-## Альтернатива без публикации релиза
+## Альтернатива: Download ZIP ветки
 
-Если релиз ещё не опубликован, можно скачать исходники ветки
+Можно также скачать исходники ветки
 `feat/meow-transport` через **Code → Download ZIP** (в корне ветки лежат
 новый `enodia-100190.tar.gz` и `release.txt`), распаковать и запустить
 `enodia-setup.bat`/`.command`/`.sh` оттуда. Проверка архива также проходит.
-Но для чистой установки надёжнее готовый setup ZIP из Releases.
+Но для чистой установки надёжнее готовый setup ZIP из релиза.
